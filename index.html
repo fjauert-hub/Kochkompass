@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kochkompass">
+<meta name="theme-color" content="#fff7ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16120e" media="(prefers-color-scheme: dark)">
+<title>Kochkompass</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top"><h1>Kochkompass</h1><span id="sub"></span></header>
+<main id="main"></main>
+<nav id="tabbar">
+  <button data-tab="today"><span>🍽️</span>Heute</button>
+  <button data-tab="plan"><span>📅</span>Plan</button>
+  <button data-tab="shop"><span>🛒</span>Einkauf<i id="shopBadge" hidden></i></button>
+  <button data-tab="recipes"><span>📖</span>Rezepte</button>
+  <button data-tab="me"><span>👤</span>Ich</button>
+</nav>
+<div id="sheet" hidden><div class="backdrop"></div><div class="panel"><div class="grab"></div><div id="sheetBody"></div></div></div>
+<div id="cook" hidden></div>
+<div id="toast" hidden></div>
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

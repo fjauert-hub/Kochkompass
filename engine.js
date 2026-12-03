@@ -1,0 +1,298 @@
+/* Kochkompass: Filter, Lernen, Vorschläge, Wochenplan, Einkaufsliste (alles lokal im Gerät) */
+const KK = (() => {
+  const DAY = 86400000;
+  const TAG_LABEL = { pasta: 'Pasta', curry: 'Curry', eintopf: 'Eintöpfe', ofen: 'Ofengerichte', pfanne: 'Pfannengerichte', reis: 'Reisgerichte',
+    scharf: 'Scharfes', herzhaft: 'Herzhaftes', leicht: 'Leichtes', comfort: 'Wohlfühlessen', bowl: 'Bowls', süß: 'Süßes', schnell: 'Schnelle Gerichte' };
+  const PROTEINS = [['hackfleisch', 'Hackfleisch'], ['hähnchen', 'Hähnchen'], ['gulasch', 'Rindfleisch'], ['schweineschnitzel', 'Schwein'],
+    ['lachs', 'Lachs'], ['garnelen', 'Garnelen'], ['thunfisch', 'Thunfisch'], ['tofu', 'Tofu']];
+  const MEALS = { main: 'Hauptgericht', soup: 'Suppe', salad: 'Salat', breakfast: 'Frühstück' };
+
+  function defaults() {
+    return {
+      v: 1,
+      prefs: { onboarded: false, diet: 'all', excl: [], dislikes: [], likeCuisines: [], likeIng: [], maxWeek: 40, portions: 2 },
+      learn: {}, history: [], favs: [], snooze: {}, plan: [], shop: { checked: {}, extra: [] },
+      pantry: BASICS.slice(), custom: [], athome: [], over: {}, hidden: [], customIng: {}
+    };
+  }
+
+  const all = st => { const o = st.over || {}, h = st.hidden || []; return RECIPES.filter(r => h.indexOf(r.id) < 0).map(r => o[r.id] || r).concat(st.custom || []); };
+  const byId = (st, id) => all(st).find(r => r.id === id);
+  const ing = id => ING[id] || { id, name: id, cat: 'sonst', flags: '' };
+
+  /* ---- Häufigkeit der Zutaten (für Gewichtung) ---- */
+  const freq = {};
+  RECIPES.forEach(r => r.ing.forEach(i => { freq[i.id] = (freq[i.id] || 0) + 1; }));
+
+  function proteinOf(r) {
+    for (const p of PROTEINS) if (r.ing.some(i => i.id === p[0])) return p;
+    const eggs = r.ing.find(i => i.id === 'eier');
+    if (eggs && eggs.amount >= 3) return ['eier', 'Ei'];
+    if (r.ing.some(i => ['kichererbsen', 'kidneybohnen', 'linsen_rot', 'linsen_braun'].indexOf(i.id) >= 0)) return ['hülsen', 'Hülsenfrüchte'];
+    return ['veg', 'Gemüse & Käse'];
+  }
+
+  function features(r) {
+    const out = [];
+    r.ing.forEach(i => {
+      if (BASICS.indexOf(i.id) >= 0) return;
+      out.push({ key: 'i:' + i.id, label: ing(i.id).name.replace(/ \(.*\)/, ''), kind: 'i', w: Math.max(0.35, 1.2 - Math.min(0.8, (freq[i.id] || 1) / RECIPES.length * 2)) });
+    });
+    out.push({ key: 'c:' + r.cuisine, label: cap(r.cuisine), kind: 'c', w: 2 });
+    const p = proteinOf(r);
+    out.push({ key: 'p:' + p[0], label: p[1], kind: 'p', w: 1.5 });
+    r.tags.forEach(t => { if (TAG_LABEL[t]) out.push({ key: 't:' + t, label: TAG_LABEL[t], kind: 't', w: 1 }); });
+    return out;
+  }
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+  /* ---- Filter ---- */
+  function excluded(r, prefs, month) {
+    if (r.months && month && r.months.indexOf(month) < 0) return 'Saison';
+    for (const i of r.ing) {
+      const fl = ing(i.id).flags;
+      if (prefs.dislikes.indexOf(i.id) >= 0) return 'Abneigung';
+      if (prefs.diet !== 'all') {
+        if (fl.indexOf('m') >= 0) return 'Diät';
+        if (prefs.diet !== 'pesc' && /[fs]/.test(fl)) return 'Diät';
+        if (prefs.diet === 'vegan' && /[deao]/.test(fl.replace('n', ''))) return 'Diät';
+      }
+      if (prefs.excl.indexOf('gluten') >= 0 && fl.indexOf('g') >= 0) return 'Gluten';
+      if (prefs.excl.indexOf('dairy') >= 0 && fl.indexOf('d') >= 0) return 'Laktose';
+      if (prefs.excl.indexOf('nuts') >= 0 && fl.indexOf('n') >= 0) return 'Nüsse';
+      if (prefs.excl.indexOf('egg') >= 0 && fl.indexOf('e') >= 0) return 'Ei';
+      if (prefs.excl.indexOf('fish') >= 0 && fl.indexOf('f') >= 0) return 'Fisch';
+      if (prefs.excl.indexOf('shellfish') >= 0 && fl.indexOf('s') >= 0) return 'Meeresfrüchte';
+    }
+    return null;
+  }
+
+  /* ---- Lernen ---- */
+  const featScore = (st, key) => { const f = st.learn[key]; return f ? f.s / (f.n + 2) : 0; };
+
+  function taste(st, r) {
+    const fs = features(r);
+    let sum = 0, wsum = 0;
+    const contrib = [];
+    fs.forEach(f => {
+      const sc = featScore(st, f.key);
+      sum += f.w * sc; wsum += f.w;
+      if (sc !== 0) contrib.push({ f, v: f.w * sc });
+    });
+    return { taste: wsum ? sum / wsum : 0, contrib };
+  }
+
+  function learn(st, r, rating) {   // rating -1 … +1
+    features(r).forEach(f => {
+      const e = st.learn[f.key] || (st.learn[f.key] = { s: 0, n: 0 });
+      e.s += rating; e.n += 1;
+    });
+  }
+
+  function applyPriors(st) {
+    st.learn = {};
+    st.prefs.likeCuisines.forEach(c => { st.learn['c:' + c] = { s: 1.6, n: 1.5 }; });
+    st.prefs.likeIng.forEach(i => { st.learn['i:' + i] = { s: 1.6, n: 1.5 }; });
+    st.prefs.dislikes.forEach(i => { st.learn['i:' + i] = { s: -2, n: 1 }; });
+    st.history.forEach(h => { const r = byId(st, h.rid); if (r) learn(st, r, (h.stars - 3) / 2); });
+    (st.thumbs || []).forEach(t => { const r = byId(st, t.rid); if (r) learn(st, r, t.v); });
+  }
+
+  function matchPercent(t) { return Math.round(50 + 50 * Math.max(-1, Math.min(1, t * 2.4))); }
+
+  /* ---- Bewertung für Vorschläge ---- */
+  const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
+  const isoDay = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
+
+  function lastCooked(st, rid) {
+    let last = null;
+    st.history.forEach(h => { if (h.rid === rid && (!last || h.date > last)) last = h.date; });
+    return last;
+  }
+
+  function score(st, r, ctx) {
+    const t = taste(st, r);
+    let s = t.taste;
+    const reasons = [];
+    t.contrib.sort((a, b) => b.v - a.v).slice(0, 6).forEach(c => {
+      if (c.v > 0.08 && reasons.length < 2) {
+        reasons.push(c.f.kind === 'c' ? cap(r.cuisine) + ' gehört zu deinen Favoriten'
+          : c.f.kind === 'i' ? 'Du magst ' + c.f.label
+          : c.f.kind === 'p' ? 'Du magst ' + c.f.label
+          : 'Du magst ' + c.f.label);
+      }
+    });
+    const last = lastCooked(st, r.id);
+    if (!last) s += 0.12;
+    else {
+      const d = daysBetween(last, ctx.today);
+      if (d < 14) s -= 0.6 * (1 - d / 14);
+      else if (d > 45) reasons.push('Schon lange nicht gekocht');
+    }
+    if (st.favs.indexOf(r.id) >= 0) { s += 0.15; reasons.push('Einer deiner Favoriten'); }
+    const sea = SEASON;
+    let seasonal = 0;
+    r.ing.forEach(i => { if (sea[i.id] && sea[i.id].indexOf(ctx.month) >= 0) seasonal++; });
+    if (seasonal) { s += Math.min(0.2, 0.1 * seasonal); }
+    if (r.months) { s += 0.1; reasons.push('Gerade Saison'); }
+    if (ctx.athome && ctx.athome.length) {
+      const key = r.ing.filter(i => BASICS.indexOf(i.id) < 0);
+      const have = key.filter(i => ctx.athome.indexOf(i.id) >= 0).length;
+      if (have) { s += 0.9 * have / key.length; reasons.unshift(have + ' Zutat' + (have > 1 ? 'en' : '') + ' hast du schon da'); }
+    }
+    if (r.minutes <= 25) reasons.push('In ' + r.minutes + ' Min. fertig');
+    return { s, taste: t.taste, match: matchPercent(t.taste), reasons: reasons.slice(0, 2) };
+  }
+
+  function snoozed(st, rid, today) {
+    const d = st.snooze[rid];
+    return d && daysBetween(d, today) < 3;
+  }
+
+  function candidates(st, ctx) {
+    return all(st).filter(r => {
+      if (excluded(r, st.prefs, ctx.month)) return false;
+      if (ctx.meal === 'breakfast' ? r.meal !== 'breakfast' : r.meal === 'breakfast') return false;
+      if (ctx.maxMin && r.minutes > ctx.maxMin) return false;
+      if (snoozed(st, r.id, ctx.today)) return false;
+      return true;
+    });
+  }
+
+  function suggest(st, ctx, n) {
+    const list = candidates(st, ctx).map(r => {
+      const sc = score(st, r, ctx);
+      const jitter = (hash(ctx.today + r.id + (ctx.seed || '')) % 100) / 100 * 0.12;
+      return Object.assign({ r, rank: sc.s + jitter }, sc);
+    }).sort((a, b) => b.rank - a.rank);
+    const top = list.slice(0, Math.max(0, n - 1));
+    const rest = list.slice(top.length);
+    // Entdecken: bestes Rezept aus noch wenig bekannter Küche oder Hauptzutat
+    const unexplored = rest.find(x => {
+      const c = st.learn['c:' + x.r.cuisine], p = st.learn['p:' + proteinOf(x.r)[0]];
+      return (!c || c.n < 1.6) || (!p || p.n < 1);
+    });
+    if (unexplored && n > 1) { unexplored.explore = true; top.push(unexplored); }
+    else top.push(...rest.slice(0, n - top.length));
+    return top;
+  }
+
+  /* ---- Wochenplan ---- */
+  function perishable(r) {
+    return r.ing.filter(i => ['obst', 'kuehl', 'fleisch'].indexOf(ing(i.id).cat) >= 0 && ['zwiebel', 'knoblauch', 'zitrone', 'petersilie'].indexOf(i.id) < 0).map(i => i.id);
+  }
+
+  function genPlan(st, count, startDate, keep) {
+    const out = (keep || []).slice();
+    const used = new Set(out.map(p => p.rid));
+    const today = isoDay(Date.now());
+    const month = new Date(startDate).getMonth() + 1;
+    for (let k = 0; k < count; k++) {
+      const date = isoDay(Date.parse(startDate) + k * DAY);
+      if (out.some(p => p.date === date)) continue;
+      const wd = new Date(date + 'T12:00:00').getDay();
+      const weekday = wd >= 1 && wd <= 5;
+      const ctx = { today, month, meal: 'dinner', maxMin: weekday ? st.prefs.maxWeek : 0, seed: 'plan' };
+      let pool = all(st).filter(r => r.meal !== 'breakfast' && !used.has(r.id) && !excluded(r, st.prefs, month) &&
+        (!ctx.maxMin || r.minutes <= ctx.maxMin) && !snoozed(st, r.id, today));
+      if (!pool.length) pool = all(st).filter(r => r.meal !== 'breakfast' && !used.has(r.id) && !excluded(r, st.prefs, month));
+      if (!pool.length) break;
+      const chosen = out.map(p => byId(st, p.rid)).filter(Boolean);
+      const prev = out.filter(p => p.date < date).sort((a, b) => b.date.localeCompare(a.date))[0];
+      const prevR = prev && byId(st, prev.rid);
+      const shared = new Set();
+      chosen.forEach(r => perishable(r).forEach(id => shared.add(id)));
+      const soups = chosen.filter(r => r.meal === 'soup').length;
+      const scored = pool.map(r => {
+        let s = score(st, r, ctx).s;
+        if (prevR && proteinOf(prevR)[0] === proteinOf(r)[0] && proteinOf(r)[0] !== 'veg') s -= 0.5;
+        if (prevR && prevR.cuisine === r.cuisine) s -= 0.25;
+        if (chosen.filter(c => c.cuisine === r.cuisine).length >= 2) s -= 0.4;
+        if (r.meal === 'soup' && soups >= (count > 5 ? 2 : 1)) s -= 0.5;
+        const sh = perishable(r).filter(id => shared.has(id)).length;
+        s += Math.min(0.24, 0.08 * sh);
+        return { r, s };
+      }).sort((a, b) => b.s - a.s).slice(0, 6);
+      // gewichtete Zufallsauswahl unter den Besten
+      const w = scored.map(x => Math.exp((x.s - scored[0].s) / 0.18));
+      let t = Math.random() * w.reduce((a, b) => a + b, 0), pick = scored[0];
+      for (let i = 0; i < scored.length; i++) { t -= w[i]; if (t <= 0) { pick = scored[i]; break; } }
+      out.push({ date, rid: pick.r.id, done: false });
+      used.add(pick.r.id);
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  /* ---- Mengen ---- */
+  const PLURAL = { Dose: 'Dosen', Zehe: 'Zehen', Scheibe: 'Scheiben', Pck: 'Pck.', Stk: 'Stk' };
+  function fmtNum(x) {
+    const whole = Math.floor(x + 1e-9), frac = x - whole;
+    const f = Math.abs(frac - 0.5) < 0.01 ? '½' : Math.abs(frac - 0.25) < 0.01 ? '¼' : Math.abs(frac - 0.75) < 0.01 ? '¾' : '';
+    if (f) return (whole ? whole : '') + f;
+    if (Math.abs(frac) < 0.01) return String(whole);
+    return String(Math.round(x * 10) / 10).replace('.', ',');
+  }
+  function fmtAmount(amount, unit, shop) {
+    let a = amount, u = unit;
+    if (u === 'g') {
+      if (shop) a = a < 50 ? Math.ceil(a) : a < 500 ? Math.ceil(a / 10) * 10 : Math.ceil(a / 50) * 50; else a = a < 50 ? Math.round(a) : Math.round(a / 5) * 5;
+      if (a >= 1000) { a = a / 1000; u = 'kg'; }
+    } else if (u === 'ml') {
+      if (shop) a = a < 100 ? Math.ceil(a) : Math.ceil(a / 50) * 50; else a = a < 100 ? Math.round(a) : Math.round(a / 10) * 10;
+      if (a >= 1000) { a = a / 1000; u = 'l'; }
+    } else if (u === 'EL' || u === 'TL') a = Math.round(a * 2) / 2 || 0.5;
+    else if (u === 'Prise') return 'eine Prise';
+    else a = shop ? Math.ceil(a * 2 - 1e-9) / 2 : Math.round(a * 4) / 4;
+    if (u !== 'g' && u !== 'kg' && u !== 'ml' && u !== 'l' && a > 1 && PLURAL[u]) u = PLURAL[u];
+    return fmtNum(a) + ' ' + u;
+  }
+
+  /* ---- Einkaufsliste ---- */
+  function shoppingList(st) {
+    const pending = st.plan.filter(p => !p.done);
+    const map = {};
+    pending.forEach(p => {
+      const r = byId(st, p.rid);
+      if (!r) return;
+      const k = (p.portions || st.prefs.portions) / r.servings;
+      r.ing.forEach(i => {
+        let amount = i.amount * k, unit = i.unit;
+        if (unit === 'kg') { amount *= 1000; unit = 'g'; }
+        if (unit === 'l') { amount *= 1000; unit = 'ml'; }
+        const key = i.id + '|' + unit;
+        const e = map[key] || (map[key] = { key, id: i.id, unit, amount: 0, recipes: [] });
+        e.amount += amount;
+        if (e.recipes.indexOf(r.name) < 0) e.recipes.push(r.name);
+      });
+    });
+    const need = [], home = [];
+    Object.keys(map).forEach(k => {
+      const e = map[k];
+      e.name = ing(e.id).name; e.cat = ing(e.id).cat; e.text = fmtAmount(e.amount, e.unit, true);
+      e.checked = !!st.shop.checked[k];
+      (st.pantry.indexOf(e.id) >= 0 ? home : need).push(e);
+    });
+    const order = CATS.map(c => c[0]);
+    const groups = CATS.map(c => ({ cat: c[0], name: c[1], items: need.filter(e => e.cat === c[0]).sort((a, b) => a.name.localeCompare(b.name, 'de')) }))
+      .filter(g => g.items.length);
+    return { groups, home: home.sort((a, b) => a.name.localeCompare(b.name, 'de')), extra: st.shop.extra, count: need.length, order };
+  }
+
+  /* ---- Geschmacksprofil ---- */
+  function profile(st) {
+    const rows = Object.keys(st.learn).map(k => {
+      const e = st.learn[k], v = e.s / (e.n + 2);
+      let label = k.slice(2), kind = k[0];
+      if (kind === 'i') label = ing(k.slice(2)).name.replace(/ \(.*\)/, '');
+      else if (kind === 'c') label = cap(label);
+      else if (kind === 'p') { const p = PROTEINS.find(x => x[0] === k.slice(2)); label = p ? p[1] : label === 'veg' ? 'Gemüse & Käse' : label === 'hülsen' ? 'Hülsenfrüchte' : cap(label); }
+      else if (kind === 't') label = TAG_LABEL[k.slice(2)] || label;
+      return { key: k, kind, label, v, n: e.n };
+    }).filter(x => Math.abs(x.v) >= 0.12 && x.n >= 1);
+    return { likes: rows.filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 10), dislikes: rows.filter(x => x.v < 0).sort((a, b) => a.v - b.v).slice(0, 8) };
+  }
+
+  return { defaults, all, byId, ing, features, proteinOf, excluded, learn, applyPriors, taste, matchPercent, score, suggest, candidates,
+    genPlan, shoppingList, fmtAmount, fmtNum, profile, isoDay, daysBetween, lastCooked, cap, MEALS, TAG_LABEL, PROTEINS };
+})();
