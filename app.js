@@ -14,7 +14,7 @@ function load() {
       const o = JSON.parse(raw);
       const st = Object.assign(base, o);
       st.prefs = Object.assign(KK.defaults().prefs, o.prefs || {});
-      st.shop = Object.assign({ checked: {}, extra: [] }, o.shop || {});
+      st.shop = Sync.fixShop(Object.assign({ checked: {}, extra: [] }, o.shop || {}));
       return st;
     }
   } catch (e) { /* kaputte Daten: neu beginnen */ }
@@ -174,7 +174,7 @@ function genPlan() {
   const t = today();
   const keep = S.plan.filter(p => p.done || (p.locked && p.date >= t));
   S.plan = KK.genPlan(S, UI.planDays, t, keep);
-  S.shop.checked = {}; S.shop.hide = {};
+  S.shop.checked = {}; S.shop.hide = {}; S.shop.reset = Date.now();
   save(); renderPlan(); updateBadge();
 }
 
@@ -213,10 +213,20 @@ function shopText(sl) {
 function renderShop() {
   const sl = KK.shoppingList(S);
   const open = sl.groups.reduce((n, g) => n + g.items.filter(i => !i.checked).length, 0);
-  let h = '<div class="card"><div class="row"><div class="grow"><b>Einkaufsliste</b><div class="meta">' + S.plan.filter(p => !p.done && !p.shopped).length + ' Gerichte auf der Liste · ' + open + ' offen</div></div>' +
+  let h = '<div class="card"><div class="row"><div class="grow"><b>Einkaufsliste</b><div class="meta">' + S.plan.filter(p => !p.done && !p.shopped).length + ' Gerichte auf der Liste · ' + open + ' offen' + (sl.home.some(i => !i.confirmed) ? ' · ' + sl.home.filter(i => !i.confirmed).length + ' im Vorrat prüfen' : '') + '</div></div>' +
     '<button class="ibtn" data-act="shopshare" aria-label="Teilen">' + ic('share') + '</button></div>' +
     '<div class="row" style="margin-top:12px;gap:8px"><button class="btn small grow" data-act="shopdone">Abgehakte entfernen</button><button class="btn small danger grow" data-act="shopclear">Liste leeren</button></div></div>';
-  if (!sl.groups.length && !S.shop.extra.length) h += '<div class="empty">Die Liste füllt sich automatisch, sobald du Gerichte im Plan hast.</div>';
+  const chk = sl.home.filter(i => !i.confirmed), okd = sl.home.filter(i => i.confirmed);
+  if (chk.length) {
+    h += '<h2>Erst Vorrat prüfen</h2><div class="meta" style="margin:-4px 4px 8px">Sollte zu Hause sein. Kurz nachschauen: „Fehlt“ setzt es auf die Liste.</div><div class="list">';
+    chk.forEach(i => {
+      h += '<div class="item"><div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + esc(i.text + ' · ' + i.recipes.join(', ')) + '</div></div>' +
+        '<button class="btn small" data-act="pantryok" data-id="' + i.id + '">Da</button>' +
+        '<button class="btn small danger" data-act="needit" data-id="' + i.id + '">Fehlt</button></div>';
+    });
+    h += '</div>';
+  }
+  if (!sl.groups.length && !S.shop.extra.length && !sl.home.length) h += '<div class="empty">Die Liste füllt sich automatisch, sobald du Gerichte im Plan hast.</div>';
   sl.groups.forEach(g => {
     h += '<h2>' + esc(g.name) + '</h2><div class="list">';
     g.items.slice().sort((a, b) => a.checked - b.checked).forEach(i => {
@@ -234,16 +244,6 @@ function renderShop() {
     h += '</div>';
   }
   h += '<div class="row" style="margin-top:12px"><input type="text" id="extraIn" placeholder="Etwas hinzufügen …" class="grow" enterkeyhint="done" style="background:var(--bg2)"><button class="ibtn on" data-act="extraadd" aria-label="Hinzufügen" style="width:44px;height:44px;font-size:20px">' + ic('plus') + '</button></div>';
-  const chk = sl.home.filter(i => !i.confirmed), okd = sl.home.filter(i => i.confirmed);
-  if (chk.length) {
-    h += '<h2>Vorrat kurz prüfen</h2><div class="meta" style="margin:-4px 4px 8px">Diese Zutaten sollten zu Hause sein. Schau kurz nach: Fehlt etwas, tippe auf „Fehlt“, dann kommt es auf die Liste.</div><div class="list">';
-    chk.forEach(i => {
-      h += '<div class="item"><div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + esc(i.recipes.join(', ')) + '</div></div><div class="amt">' + esc(i.text) + '</div>' +
-        '<button class="btn small" data-act="pantryok" data-id="' + i.id + '">Da</button>' +
-        '<button class="btn small danger" data-act="needit" data-id="' + i.id + '">Fehlt</button></div>';
-    });
-    h += '</div>';
-  }
   if (okd.length) {
     h += '<h2>Vorrat geprüft</h2><div class="list">';
     okd.forEach(i => {
@@ -498,7 +498,7 @@ function renderMe() {
   h += (S.hidden.length ? '<h2>Ausgeblendete Rezepte</h2><div class="list">' + S.hidden.map(id => { const r = RECIPES.find(x => x.id === id); return r ? '<div class="item"><div class="e">' + r.emoji + '</div><div class="grow t">' + esc(r.name) + '</div><button class="btn small" data-act="unhide" data-id="' + id + '">Zeigen</button></div>' : ''; }).join('') + '</div>' : '') +
     syncCard() + '<h2>Daten</h2><div class="card" style="padding-top:4px;padding-bottom:4px"><button class="btn" data-act="recexport">' + ic('download') + 'Nur Rezepte exportieren</button><label class="btn">' + ic('upload') + 'Rezepte importieren<input type="file" id="impRec" accept="application/json" hidden></label><button class="btn" data-act="export">' + ic('download') + 'Sicherung speichern</button><label class="btn">' + ic('upload') + 'Sicherung laden<input type="file" id="impFile" accept="application/json" hidden></label>' +
     '<button class="btn danger" data-act="reset">' + ic('trash') + 'Alles zurücksetzen</button></div><div class="note">Alle Daten bleiben auf diesem Gerät.</div>';
-  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v13 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v14 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 
@@ -717,7 +717,7 @@ document.addEventListener('click', e => {
     case 'shopcheck': S.shop.checked[el.dataset.k] = !S.shop.checked[el.dataset.k]; save(); renderShop(); updateBadge(); break;
     case 'extracheck': { const x = S.shop.extra[parseInt(el.dataset.i, 10)]; if (x) x.done = !x.done; save(); renderShop(); break; }
     case 'extradel': e.stopPropagation(); S.shop.extra.splice(parseInt(el.dataset.i, 10), 1); save(); renderShop(); break;
-    case 'extraadd': { const inp = $('#extraIn'); if (inp.value.trim()) { S.shop.extra.push({ name: inp.value.trim(), done: false }); save(); renderShop(); } break; }
+    case 'extraadd': { const inp = $('#extraIn'); if (inp.value.trim()) { S.shop.extra.push({ id: Sync.newId(), name: inp.value.trim(), done: false }); save(); renderShop(); } break; }
     case 'needit': S.shop.need = S.shop.need || {}; S.shop.need[id] = true; if (S.shop.ok) delete S.shop.ok[id]; save(); renderShop(); updateBadge(); toast('Auf die Liste gesetzt'); break;
     case 'pantryok': S.shop.ok = S.shop.ok || {}; S.shop.ok[id] = today(); save(); renderShop(); break;
     case 'shopdone': {
@@ -728,7 +728,7 @@ document.addEventListener('click', e => {
     }
     case 'shopclear': if (confirm('Einkaufsliste komplett leeren?\nDie Gerichte bleiben im Plan, nur die Liste wird geleert.')) {
       S.plan.forEach(p => { if (!p.done) p.shopped = true; });
-      S.shop.extra = []; S.shop.checked = {}; S.shop.hide = {}; S.shop.need = {};
+      S.shop.extra = []; S.shop.checked = {}; S.shop.hide = {}; S.shop.need = {}; S.shop.reset = Date.now();
       save(); renderShop(); updateBadge(); toast('Einkaufsliste geleert');
     } break;
     case 'shopshare': {

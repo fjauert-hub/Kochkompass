@@ -1,7 +1,8 @@
 'use strict';
 /* Synchronisation über eine JSON-Datei in einem (privaten) GitHub-Repo.
    Zusammenführen: Rezepte (eigene/angepasste) einzeln nach Änderungszeit, Bewertungen vereinigt,
-   Plan/Einkauf/Vorrat usw. als Ganzes nach „zuletzt geändert gewinnt“. */
+   Einkaufsliste pro Eintrag (Abhaken auf einem Gerät geht nie durch ein anderes verloren),
+   Plan/Vorrat usw. als Ganzes nach „zuletzt geändert gewinnt“. */
 const Sync = (() => {
   const CFG_KEY = 'kk.sync';
   const LWW = ['plan', 'shop', 'pantry', 'athome', 'hidden'];
@@ -19,9 +20,89 @@ const Sync = (() => {
   const enabled = () => { const c = cfg(); return !!(c.repo && c.token); };
   const fields = c => LWW.concat(c.taste ? TASTE : []);
 
+  /* ---- Einkaufsliste: jeder Eintrag bekommt seinen eigenen Änderungszeitpunkt ----
+     shop.ts['c:zwiebel|g'] = wann zuletzt ab-/angehakt, shop.ts['x:<id>'] = wann Extra geändert/gelöscht.
+     shop.reset = wann die Liste neu aufgebaut wurde (älteres Abhaken gilt dann nicht mehr). */
+  const SHOP_MAPS = [['checked', 'c:'], ['hide', 'h:'], ['need', 'n:'], ['ok', 'o:']];
+  const RESET_MAPS = ['checked', 'hide'];
+  const TOMB_AGE = 45 * 86400000;
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  function fixShop(sh) {
+    if (!sh) return sh;
+    sh.extra = sh.extra || [];
+    const seen = {};
+    sh.extra.forEach(e => {
+      if (e.id) return;
+      /* alte Einträge ohne ID: aus dem Namen ableiten, damit beide Geräte dieselbe ID vergeben */
+      const n = (seen[e.name] = (seen[e.name] || 0) + 1);
+      e.id = 'n-' + e.name + '#' + n;
+    });
+    return sh;
+  }
+
+  function stampShop(prev, cur) {
+    if (!prev || !cur) return;
+    const now = Date.now();
+    cur.ts = cur.ts || {};
+    SHOP_MAPS.forEach(([f, p]) => {
+      const a = prev[f] || {}, b = cur[f] || {};
+      Object.keys(Object.assign({}, a, b)).forEach(k => {
+        if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) cur.ts[p + k] = now;
+      });
+    });
+    fixShop(cur);
+    const ea = {}, eb = {};
+    (prev.extra || []).forEach(e => { if (e.id) ea[e.id] = e; });
+    cur.extra.forEach(e => { eb[e.id] = e; });
+    Object.keys(Object.assign({}, ea, eb)).forEach(id => {
+      if (JSON.stringify(ea[id]) !== JSON.stringify(eb[id])) cur.ts['x:' + id] = now;
+    });
+  }
+
+  function mergeShop(A, B) {
+    A = fixShop(clone(A || {})); B = fixShop(clone(B || {}));
+    const ta = A.ts || {}, tb = B.ts || {};
+    const reset = Math.max(A.reset || 0, B.reset || 0);
+    const old = Date.now() - TOMB_AGE;
+    const out = Object.assign({}, B, A, { ts: {}, reset });
+    const pick = (key, va, vb, resettable) => {
+      const a = ta[key] || 0, b = tb[key] || 0, t = Math.max(a, b);
+      if (resettable && t < reset) return undefined;
+      let v;
+      if (b > a) v = vb;
+      else if (a > b) v = va;
+      else v = va ? va : (vb !== undefined ? vb : va);   /* gleich alt: abgehakt gewinnt */
+      if (t && (v !== undefined || t > old)) out.ts[key] = t;
+      return v;
+    };
+    SHOP_MAPS.forEach(([f, p]) => {
+      const a = A[f] || {}, b = B[f] || {}, res = RESET_MAPS.indexOf(f) >= 0;
+      out[f] = {};
+      Object.keys(Object.assign({}, a, b)).forEach(k => {
+        const v = pick(p + k, a[k], b[k], res);
+        if (v !== undefined) out[f][k] = v;
+      });
+    });
+    const ea = {}, eb = {};
+    A.extra.forEach(e => { ea[e.id] = e; });
+    B.extra.forEach(e => { eb[e.id] = e; });
+    const ids = A.extra.map(e => e.id).concat(B.extra.map(e => e.id).filter(id => !ea[id]));
+    out.extra = [];
+    ids.forEach(id => { const v = pick('x:' + id, ea[id], eb[id], false); if (v) out.extra.push(v); });
+    /* Löschvermerke (Eintrag weg, Zeitstempel bleibt) übernehmen, bis sie alt sind */
+    [ta, tb].forEach(ts => Object.keys(ts).forEach(k => {
+      if (out.ts[k] !== undefined || ts[k] <= old) return;
+      if ((k[0] === 'c' || k[0] === 'h') && ts[k] < reset) return;
+      out.ts[k] = Math.max(ta[k] || 0, tb[k] || 0);
+    }));
+    return out;
+  }
+
   /* ---- Änderungen erkennen: pro Feld Zeitstempel setzen, wenn sich der Inhalt geändert hat ---- */
   function track() {
     const all = LWW.concat(TASTE);
+    if (lastJson.shop !== undefined && S.shop) { try { stampShop(JSON.parse(lastJson.shop), S.shop); } catch (e) { /* egal */ } }
     all.forEach(f => {
       const j = JSON.stringify(S[f]);
       if (lastJson[f] !== undefined && j !== lastJson[f]) S.mod[f] = Date.now();
@@ -50,6 +131,11 @@ const Sync = (() => {
     const keep = fields(c);
     LWW.concat(TASTE).forEach(f => {
       if (keep.indexOf(f) < 0) { out[f] = clone(L[f]); return; }
+      if (f === 'shop' && rf.shop !== undefined) {
+        out.shop = mergeShop(L.shop, rf.shop);
+        out.mod.shop = Math.max((L.mod || {}).shop || 0, rm.shop || 0);
+        return;
+      }
       if (rf[f] !== undefined && (rm[f] || 0) > ((L.mod || {})[f] || 0)) { out[f] = clone(rf[f]); out.mod[f] = rm[f]; }
       else out[f] = clone(L[f]);
     });
@@ -183,5 +269,5 @@ const Sync = (() => {
 
   function ui() { if (typeof syncUi === 'function') syncUi(); }
 
-  return { cfg, setCfg, enabled, state, now, schedule, onSave, snapshot, test };
+  return { cfg, setCfg, enabled, state, now, schedule, onSave, snapshot, test, fixShop, newId, mergeShop };
 })();
