@@ -87,7 +87,12 @@ function renderToday() {
     '<button class="chip" data-act="surprise">🎲 Überrasch mich</button></div>';
   const list = KK.suggest(S, ctxToday(), 5);
   UI.shown = list.map(x => x.r.id);
-  if (!list.length) h += '<div class="empty">Keine Rezepte gefunden. Lockere die Filter oder passe deine Vorlieben unter „Ich“ an.</div>';
+  if (!list.length) {
+    const why = {};
+    KK.all(S).filter(r => UI.meal === 'breakfast' || UI.meal === 'dessert' ? r.meal === UI.meal : (r.meal !== 'breakfast' && r.meal !== 'dessert')).forEach(r => { const x = KK.excluded(r, S.prefs, month()); if (x) why[x] = (why[x] || 0) + 1; });
+    const top = Object.keys(why).sort((x, y) => why[y] - why[x]).slice(0, 3).map(k => why[k] + '× ' + ({ 'Diät': 'wegen Ernährung', 'Laktose': 'wegen Laktose', 'Gluten': 'wegen Gluten', 'Nüsse': 'wegen Nüssen', 'Abneigung': 'wegen „Das mag ich nicht“', 'Saison': 'außerhalb der Saison' }[k] || k));
+    h += '<div class="empty">Keine passenden Rezepte gefunden.' + (top.length ? '<br><small>Aussortiert: ' + esc(top.join(', ')) + '. Unter „Ich“ kannst du die Filter anpassen.</small>' : (S.snooze && Object.keys(S.snooze).length ? '' : '<br><small>Lockere die Filter unter „Ich“.</small>')) + '</div>';
+  }
   list.forEach(x => { h += sugCard(x); });
   h += '<button class="btn" data-act="reseed">🔄 Andere Vorschläge</button>';
   h += '<div class="muted" style="font-size:12px;text-align:center;margin:6px 10px">Je mehr du 👍/👎 gibst und Gerichte bewertest, desto besser passen die Vorschläge.</div>';
