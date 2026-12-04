@@ -187,6 +187,19 @@ const KK = (() => {
     return r.ing.filter(i => ['obst', 'kuehl', 'fleisch'].indexOf(ing(i.id).cat) >= 0 && ['zwiebel', 'knoblauch', 'zitrone', 'petersilie'].indexOf(i.id) < 0).map(i => i.id);
   }
 
+  /* Hauptzutaten-Gruppen für „Abwechslung im Plan“ */
+  const MAINGRP = { hackfleisch: 'hack', bratwurst: 'wurst', würstchen: 'wurst', maultaschen: 'wurst', hähnchen: 'huhn', hähnchenschenkel: 'huhn',
+    gulasch: 'rind', rindersteak: 'rind', schweineschnitzel: 'schwein', schweinefilet: 'schwein', geschnetzeltes: 'schwein', lachs: 'lachs', räucherlachs: 'lachs',
+    kabeljau: 'fisch', garnelen: 'garnelen', thunfisch: 'thunfisch', tofu: 'tofu', kürbis: 'kürbis', blumenkohl: 'blumenkohl', rosenkohl: 'rosenkohl',
+    brokkoli: 'brokkoli', aubergine: 'aubergine', zucchini: 'zucchini', spinat: 'spinat', süßkartoffeln: 'süßkartoffel', champignons: 'pilze', spargel: 'spargel',
+    kichererbsen: 'hülsen', linsen_rot: 'hülsen', linsen_braun: 'hülsen', kidneybohnen: 'hülsen', weiße_bohnen: 'hülsen', rotkohl: 'kohl', weißkohl: 'kohl', kohlrabi: 'kohlrabi',
+    lauch: 'lauch', pak_choi: 'pakchoi' };
+  function mainGroups(r) {
+    const g = new Set();
+    r.ing.forEach(i => { if (MAINGRP[i.id]) g.add(MAINGRP[i.id]); });
+    return g;
+  }
+
   function genPlan(st, count, startDate, keep) {
     const out = (keep || []).slice();
     const used = new Set(out.map(p => p.rid));
@@ -214,6 +227,15 @@ const KK = (() => {
         if (prevR && prevR.cuisine === r.cuisine) s -= 0.25;
         if (chosen.filter(c => c.cuisine === r.cuisine).length >= 2) s -= 0.4;
         if (r.meal === 'soup' && soups >= (count > 5 ? 2 : 1)) s -= 0.5;
+        if (st.prefs.varMain !== false) {
+          const g = mainGroups(r);
+          out.forEach(p => {
+            if (p.date < isoDay(Date.parse(startDate) - 3 * DAY)) return;
+            const o2 = byId(st, p.rid);
+            if (!o2) return;
+            mainGroups(o2).forEach(x => { if (g.has(x)) s -= 1.2; });
+          });
+        }
         const sh = perishable(r).filter(id => shared.has(id)).length;
         s += Math.min(0.24, 0.08 * sh);
         return { r, s };
@@ -303,5 +325,5 @@ const KK = (() => {
   }
 
   return { defaults, all, byId, ing, features, proteinOf, excluded, learn, applyPriors, taste, matchPercent, score, suggest, candidates,
-    genPlan, shoppingList, fmtAmount, fmtNum, profile, isoDay, daysBetween, lastCooked, cap, MEALS, TAG_LABEL, PROTEINS };
+    genPlan, mainGroups, shoppingList, fmtAmount, fmtNum, profile, isoDay, daysBetween, lastCooked, cap, MEALS, TAG_LABEL, PROTEINS };
 })();

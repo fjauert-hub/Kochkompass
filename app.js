@@ -470,6 +470,7 @@ function renderMe() {
   h += (S.hidden.length ? '<h2>Ausgeblendete Rezepte</h2><div class="card" style="padding:4px 14px">' + S.hidden.map(id => { const r = RECIPES.find(x => x.id === id); return r ? '<div class="item"><div class="e">' + r.emoji + '</div><div class="grow t">' + esc(r.name) + '</div><button class="btn small" data-act="unhide" data-id="' + id + '">Zeigen</button></div>' : ''; }).join('') + '</div>' : '') +
     syncCard() + '<h2>Daten</h2><div class="card"><button class="btn" data-act="recexport">Nur Rezepte exportieren</button><label class="btn" style="cursor:pointer">Rezepte importieren<input type="file" id="impRec" accept="application/json" hidden></label><button class="btn" data-act="export">Sicherung speichern</button><label class="btn" style="cursor:pointer">Sicherung laden<input type="file" id="impFile" accept="application/json" hidden></label>' +
     '<button class="btn danger" data-act="reset">Alles zurücksetzen</button><div class="muted" style="font-size:12px">Alle Daten bleiben auf diesem Gerät.</div></div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:14px 0">Kochkompass v12 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 

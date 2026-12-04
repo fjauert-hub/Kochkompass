@@ -124,3 +124,18 @@ ol.steps li { margin: 9px 0; }
 .prow .ibtn { width: 34px; height: 34px; flex: none; }
 .prow .ibtn { width: 32px; height: 32px; font-size: 15px; }
 .prow.today { background: linear-gradient(90deg, rgba(255,140,60,.08), transparent); }
+.optrow { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-top: 10px; color: var(--muted, #8a7a6a); }
+.optrow input { width: 18px; height: 18px; flex: none; }
+
+#cook .step.big { font-size: 32px; }
+#cook .ctimers { display: flex; flex-direction: column; gap: 6px; }
+#cook .ctimers:not(:empty) { margin: 8px 0 0; }
+.ctimer { background: var(--card2); border-radius: 12px; padding: 9px 12px; font-size: 15px; text-align: left; }
+.ctimer.ring { background: var(--accent); color: #fff; animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .6; } }
+.cprog { height: 6px; background: var(--line); border-radius: 3px; margin: 12px 0; overflow: hidden; }
+.cprog i { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .25s; }
+.cing { cursor: pointer; }
+.cing .cbx { display: inline-block; width: 22px; height: 22px; line-height: 20px; text-align: center; border: 2px solid var(--line); border-radius: 7px; margin-right: 10px; font-style: normal; font-size: 14px; vertical-align: middle; }
+.cing.on { opacity: .55; text-decoration: line-through; }
+.cing.on .cbx { background: var(--accent); border-color: var(--accent); color: #fff; }
