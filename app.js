@@ -44,7 +44,7 @@ const dateLabel = iso => {
   if (d === 1) return 'Morgen';
   return new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'short' }).format(new Date(iso + 'T12:00:00'));
 };
-const hue = c => ({ italienisch: 8, deutsch: 38, asiatisch: 350, indisch: 28, mexikanisch: 15, orientalisch: 22, griechisch: 205, mediterran: 175, international: 265 }[c] || 30);
+const hue = c => ({ italienisch: 8, deutsch: 38, asiatisch: 350, indisch: 28, mexikanisch: 15, orientalisch: 22, griechisch: 205, mediterran: 175, international: 265, französisch: 320 }[c] || 30);
 const heroBg = c => 'linear-gradient(135deg,hsl(' + hue(c) + ',78%,62%),hsl(' + (hue(c) + 28) + ',82%,72%))';
 
 /* ---------- Sheets ---------- */
@@ -80,7 +80,8 @@ function renderToday() {
       '</b></div><button data-act="cook" data-id="' + r.id + '">Kochen</button></div></div>';
   }
   h += '<div class="seg" style="margin:4px 0 10px"><button data-act="meal" data-v="dinner" class="' + (UI.meal === 'dinner' ? 'on' : '') + '">Mittag / Abend</button>' +
-    '<button data-act="meal" data-v="breakfast" class="' + (UI.meal === 'breakfast' ? 'on' : '') + '">Frühstück</button></div>';
+    '<button data-act="meal" data-v="breakfast" class="' + (UI.meal === 'breakfast' ? 'on' : '') + '">Frühstück</button>' +
+    '<button data-act="meal" data-v="dessert" class="' + (UI.meal === 'dessert' ? 'on' : '') + '">Nachtisch</button></div>';
   h += '<div class="chips" style="margin-bottom:12px"><button class="chip ' + (UI.quick ? 'on' : '') + '" data-act="quick">⚡ Schnell (bis 25 Min.)</button>' +
     '<button class="chip ' + (S.athome.length ? 'on' : '') + '" data-act="athome">🧺 Reste' + (S.athome.length ? ' (' + S.athome.length + ')' : '') + '</button>' +
     '<button class="chip" data-act="surprise">🎲 Überrasch mich</button></div>';
@@ -236,7 +237,7 @@ function updateBadge() {
 /* ---------- Rezepte ---------- */
 function renderRecipes() {
   const q = UI.q.trim().toLowerCase();
-  const filters = [['all', 'Alle'], ['fav', '♥ Favoriten'], ['breakfast', 'Frühstück'], ['main', 'Hauptgericht'], ['soup', 'Suppe'], ['salad', 'Salat'], ['quick', '⚡ Schnell']];
+  const filters = [['all', 'Alle'], ['fav', '♥ Favoriten'], ['breakfast', 'Frühstück'], ['main', 'Hauptgericht'], ['soup', 'Suppe'], ['salad', 'Salat'], ['dessert', 'Nachtisch'], ['quick', '⚡ Schnell']];
   let h = '<input type="search" id="recQ" placeholder="Rezept oder Zutat suchen …" value="' + esc(UI.q) + '">' +
     '<div class="chips" style="margin:10px 0">' + filters.map(f => '<button class="chip ' + (UI.filter === f[0] ? 'on' : '') + '" data-act="rfilter" data-v="' + f[0] + '">' + f[1] + '</button>').join('') + '</div>';
   h += '<div id="recList"></div>';
@@ -249,7 +250,7 @@ function fillRecipeList() {
   const q = UI.q.trim().toLowerCase(), ctx = ctxToday();
   let list = KK.all(S).filter(r => {
     if (UI.filter === 'fav' && S.favs.indexOf(r.id) < 0) return false;
-    if (['breakfast', 'main', 'soup', 'salad'].indexOf(UI.filter) >= 0 && r.meal !== UI.filter) return false;
+    if (['breakfast', 'main', 'soup', 'salad', 'dessert'].indexOf(UI.filter) >= 0 && r.meal !== UI.filter) return false;
     if (UI.filter === 'quick' && r.minutes > 25) return false;
     if (q && r.name.toLowerCase().indexOf(q) < 0 && !r.ing.some(i => KK.ing(i.id).name.toLowerCase().indexOf(q) >= 0)) return false;
     return !KK.excluded(r, S.prefs, month());
@@ -353,7 +354,7 @@ function fillPicker() {
 }
 
 /* ---------- Vorlieben ---------- */
-const CUISINES = ['italienisch', 'deutsch', 'asiatisch', 'indisch', 'mexikanisch', 'orientalisch', 'griechisch', 'mediterran', 'international'];
+const CUISINES = ['italienisch', 'deutsch', 'asiatisch', 'indisch', 'mexikanisch', 'orientalisch', 'griechisch', 'mediterran', 'französisch', 'international'];
 const EXCL = [['gluten', 'Gluten'], ['dairy', 'Laktose / Milch'], ['nuts', 'Nüsse'], ['egg', 'Ei'], ['fish', 'Fisch'], ['shellfish', 'Meeresfrüchte']];
 const COMMON_DISLIKES = ['champignons', 'oliven', 'aubergine', 'koriander', 'spinat', 'brokkoli', 'lauch', 'sellerie', 'tofu', 'ingwer', 'kürbis', 'speck', 'feta', 'gorgonzola', 'avocado', 'thunfisch', 'kichererbsen', 'zucchini'];
 
@@ -592,7 +593,7 @@ document.addEventListener('click', e => {
     case 'swap': swapDay(d); break;
     case 'rmplan': S.plan = S.plan.filter(x => x.date !== d); pruneShop(); save(); renderPlan(); updateBadge(); break;
     case 'pickadd': {
-      const list = KK.all(S).filter(r => r.meal !== 'breakfast' && !KK.excluded(r, S.prefs, month())).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      const list = KK.all(S).filter(r => r.meal !== 'breakfast' && r.meal !== 'dessert' && !KK.excluded(r, S.prefs, month())).sort((a, b) => a.name.localeCompare(b.name, 'de'));
       openSheet('<button class="close" data-act="close">✕</button><div class="stitle">Gericht hinzufügen</div><div class="card" style="padding:4px 14px;margin-top:10px">' +
         list.map(r => '<div class="item" data-act="addplan" data-id="' + r.id + '"><div class="e">' + r.emoji + '</div><div class="grow"><div class="t">' + esc(r.name) + '</div><div class="meta">⏱ ' + r.minutes + ' Min.</div></div></div>').join('') + '</div>');
       break;

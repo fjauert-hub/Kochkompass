@@ -5,7 +5,7 @@ const KK = (() => {
     scharf: 'Scharfes', herzhaft: 'Herzhaftes', leicht: 'Leichtes', comfort: 'Wohlfühlessen', bowl: 'Bowls', süß: 'Süßes', schnell: 'Schnelle Gerichte' };
   const PROTEINS = [['hackfleisch', 'Hackfleisch'], ['hähnchen', 'Hähnchen'], ['gulasch', 'Rindfleisch'], ['schweineschnitzel', 'Schwein'],
     ['lachs', 'Lachs'], ['garnelen', 'Garnelen'], ['thunfisch', 'Thunfisch'], ['tofu', 'Tofu']];
-  const MEALS = { main: 'Hauptgericht', soup: 'Suppe', salad: 'Salat', breakfast: 'Frühstück' };
+  const MEALS = { main: 'Hauptgericht', soup: 'Suppe', salad: 'Salat', breakfast: 'Frühstück', dessert: 'Nachtisch' };
 
   function defaults() {
     return {
@@ -153,7 +153,7 @@ const KK = (() => {
   function candidates(st, ctx) {
     return all(st).filter(r => {
       if (excluded(r, st.prefs, ctx.month)) return false;
-      if (ctx.meal === 'breakfast' ? r.meal !== 'breakfast' : r.meal === 'breakfast') return false;
+      if (ctx.meal === 'breakfast' || ctx.meal === 'dessert' ? r.meal !== ctx.meal : (r.meal === 'breakfast' || r.meal === 'dessert')) return false;
       if (ctx.maxMin && r.minutes > ctx.maxMin) return false;
       if (snoozed(st, r.id, ctx.today)) return false;
       return true;
@@ -198,9 +198,9 @@ const KK = (() => {
       const wd = new Date(date + 'T12:00:00').getDay();
       const weekday = wd >= 1 && wd <= 5;
       const ctx = { today, month, meal: 'dinner', maxMin: weekday ? st.prefs.maxWeek : 0, seed: 'plan' };
-      let pool = all(st).filter(r => r.meal !== 'breakfast' && !used.has(r.id) && !excluded(r, st.prefs, month) &&
+      let pool = all(st).filter(r => r.meal !== 'breakfast' && r.meal !== 'dessert' && !used.has(r.id) && !excluded(r, st.prefs, month) &&
         (!ctx.maxMin || r.minutes <= ctx.maxMin) && !snoozed(st, r.id, today));
-      if (!pool.length) pool = all(st).filter(r => r.meal !== 'breakfast' && !used.has(r.id) && !excluded(r, st.prefs, month));
+      if (!pool.length) pool = all(st).filter(r => r.meal !== 'breakfast' && r.meal !== 'dessert' && !used.has(r.id) && !excluded(r, st.prefs, month));
       if (!pool.length) break;
       const chosen = out.map(p => byId(st, p.rid)).filter(Boolean);
       const prev = out.filter(p => p.date < date).sort((a, b) => b.date.localeCompare(a.date))[0];
