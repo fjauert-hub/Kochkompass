@@ -101,7 +101,8 @@ function renderPlan() {
   const items = S.plan.slice().sort((a, b) => a.date.localeCompare(b.date));
   let h = '<div class="card"><div class="row"><div class="grow"><b>Wochenplan</b><div class="meta">Abendessen für die nächsten Tage</div></div>' +
     '<span class="stepper"><button data-act="pdays" data-d="-1">−</button><b>' + UI.planDays + '</b><button data-act="pdays" data-d="1">+</button></span></div>' +
-    '<button class="btn primary" data-act="genplan">' + (items.length ? '🎲 Neu würfeln (🔒 bleibt)' : '✨ Plan erstellen') + '</button></div>';
+    '<button class="btn primary" data-act="genplan">' + (items.length ? '🎲 Neu würfeln (🔒 bleibt)' : '✨ Plan erstellen') + '</button>' +
+    '<label class="optrow"><input type="checkbox" data-act="varmain"' + (S.prefs.varMain !== false ? ' checked' : '') + '> Abwechslung: nicht dieselbe Hauptzutat (Fleisch, Fisch, Gemüse)</label></div>';
   if (!items.length) h += '<div class="empty">Noch nichts geplant. Ich stelle dir einen abwechslungsreichen Plan nach deinem Geschmack zusammen.</div>';
   const open = items.filter(p => !p.done && rec(p.rid));
   if (open.length) {
@@ -309,34 +310,102 @@ function rate(rid, n) {
 }
 
 /* ---------- Kochmodus ---------- */
-let cook = null, wake = null;
+let cook = null, wake = null, cookTick = null, audioCtx = null;
 function openCook(rid) {
-  cook = { rid, i: -1 };
+  cook = { rid, i: -1, timers: [], checked: {}, big: false, tid: 0 };
   UI.portions = S.prefs.portions;
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { wake = l; }).catch(() => {}); } catch (e) { /* ohne Display-Wachhalten */ }
+  cookTick = setInterval(tickTimers, 1000);
   closeSheetQuiet(); renderCook();
 }
 function closeSheetQuiet() { $('#sheet').hidden = true; }
-function closeCook() { cook = null; $('#cook').hidden = true; try { if (wake) { wake.release(); wake = null; } } catch (e) { wake = null; } }
+function closeCook() {
+  cook = null; $('#cook').hidden = true;
+  if (cookTick) { clearInterval(cookTick); cookTick = null; }
+  try { if (wake) { wake.release(); wake = null; } } catch (e) { wake = null; }
+}
+/* Zeitangaben im Schritt erkennen: "12 Minuten", "10 bis 12 Minuten", "1 Stunde" */
+function stepTimes(text) {
+  const out = [], re = /(\d+)(?:\s*(?:bis|–|-)\s*(\d+))?\s*(Minuten|Minute|Min\.|Sekunden|Stunden|Stunde)/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const n = parseInt(m[2] || m[1], 10), u = m[3];
+    const sec = /^Sek/.test(u) ? n : /^Stund/.test(u) ? n * 3600 : n * 60;
+    if (sec >= 30) out.push({ sec, label: m[0] });
+  }
+  return out;
+}
+function stepIngs(r, text) {
+  const t = text.toLowerCase(), k = UI.portions / r.servings;
+  return r.ing.filter(i => {
+    if (BASICS.indexOf(i.id) >= 0) return false;
+    const w = KK.ing(i.id).name.toLowerCase().replace(/\(.*\)/, '').trim().split(' ')[0];
+    return w.length >= 4 && t.indexOf(w.slice(0, Math.max(4, w.length - 2))) >= 0;
+  }).map(i => KK.ing(i.id).name.replace(/ \(.*\)/, '') + ' · ' + KK.fmtAmount(i.amount * k, i.unit));
+}
+function beep() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.35, 0.7].forEach(d => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.25, audioCtx.currentTime + d); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + d + 0.3);
+      o.start(audioCtx.currentTime + d); o.stop(audioCtx.currentTime + d + 0.32);
+    });
+  } catch (e) { /* kein Ton möglich */ }
+  try { if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); } catch (e) { /* keine Vibration */ }
+}
+function fmtClock(sec) { sec = Math.max(0, sec); const m = Math.floor(sec / 60), s = sec % 60; return (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); }
+function timersHtml() {
+  if (!cook || !cook.timers.length) return '';
+  const now = Date.now();
+  return cook.timers.map(t => {
+    const left = Math.round((t.end - now) / 1000), done = left <= 0;
+    return '<button class="ctimer' + (done ? ' ring' : '') + '" data-act="timerx" data-id="' + t.id + '">⏱ ' + esc(t.label) + ' · <b>' + (done ? 'Fertig! (tippen)' : fmtClock(left)) + '</b></button>';
+  }).join('');
+}
+function tickTimers() {
+  if (!cook) return;
+  const box = $('#ctimers'); if (!box) return;
+  const now = Date.now();
+  cook.timers.forEach(t => { if (!t.fired && t.end <= now) { t.fired = true; beep(); toast('⏱ ' + t.label + ' ist fertig'); } });
+  box.innerHTML = timersHtml();
+}
 function renderCook() {
   const r = rec(cook.rid), n = r.steps.length, el = $('#cook');
   const k = UI.portions / r.servings;
   let body;
   if (cook.i < 0) {
-    body = '<div class="step" style="font-size:20px;justify-content:flex-start;overflow:auto"><div style="font-size:44px">' + r.emoji + '</div><div class="stitle">' + esc(r.name) + '</div><div class="meta" style="margin-bottom:10px">Zutaten für ' + UI.portions + ' Portionen bereitlegen</div>' +
-      r.ing.map(i => '<div class="ing"><span>' + esc(KK.ing(i.id).name) + '</span><span class="amt">' + esc(KK.fmtAmount(i.amount * k, i.unit)) + '</span></div>').join('') + '</div>';
+    body = '<div class="step" style="font-size:20px;justify-content:flex-start;overflow:auto"><div style="font-size:44px">' + r.emoji + '</div><div class="stitle">' + esc(r.name) +
+      '</div><div class="row" style="margin:6px 0 10px"><div class="grow meta">Zutaten bereitlegen und abhaken</div><span class="stepper"><button data-act="cportion" data-d="-1">−</button><b>' + UI.portions + '</b><button data-act="cportion" data-d="1">+</button></span></div>' +
+      r.ing.map((i, j) => '<div class="ing cing' + (cook.checked[j] ? ' on' : '') + '" data-act="cingcheck" data-i="' + j + '"><span><i class="cbx">' + (cook.checked[j] ? '✓' : '') + '</i>' + esc(KK.ing(i.id).name) +
+        '</span><span class="amt">' + esc(KK.fmtAmount(i.amount * k, i.unit)) + '</span></div>').join('') + '</div>';
   } else if (cook.i < n) {
-    body = '<div class="step"><div class="meta">Schritt ' + (cook.i + 1) + ' von ' + n + '</div><div>' + esc(r.steps[cook.i]) + '</div></div>';
+    const txt = r.steps[cook.i], times = stepTimes(txt), ings = stepIngs(r, txt);
+    body = '<div class="step' + (cook.big ? ' big' : '') + '"><div class="meta">Schritt ' + (cook.i + 1) + ' von ' + n + '</div><div>' + esc(txt) + '</div>' +
+      (ings.length ? '<div class="chips" style="margin-top:14px">' + ings.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div>' : '') +
+      (times.length ? '<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">' + times.map((t, j) => '<button class="btn small primary" data-act="timer" data-j="' + j + '">⏱ Timer ' + esc(t.label) + '</button>').join('') + '</div>' : '') + '</div>';
   } else {
     body = '<div class="step" style="text-align:center"><div style="font-size:64px">🍽️</div><div class="stitle">Guten Appetit!</div><div class="meta">Sag mir danach, wie es geschmeckt hat.</div></div>';
   }
-  const dots = '<div class="dots">' + Array.from({ length: n + 2 }, (_, j) => '<i class="' + (j === cook.i + 1 ? 'on' : '') + '"></i>').join('') + '</div>';
-  el.innerHTML = '<div class="row"><b class="grow">Kochmodus</b><button class="close" data-act="cookclose">✕</button></div>' + body + dots +
+  const pct = Math.round((cook.i + 1) / (n + 1) * 100);
+  const dots = '<div class="cprog"><i style="width:' + pct + '%"></i></div>';
+  el.innerHTML = '<div class="row"><b class="grow">Kochmodus</b>' + (cook.i >= 0 && cook.i < n ? '<button class="ibtn" data-act="cbig" title="Große Schrift">Aa</button>' : '') + '<button class="close" data-act="cookclose">✕</button></div>' +
+    '<div id="ctimers" class="ctimers">' + timersHtml() + '</div>' + body + dots +
     '<div class="nav">' + (cook.i > -1 ? '<button class="btn" data-act="cookprev" style="margin:0">Zurück</button>' : '') +
     (cook.i < n ? '<button class="btn primary" data-act="cooknext" style="margin:0">' + (cook.i === -1 ? 'Los geht’s' : cook.i === n - 1 ? 'Fertig' : 'Weiter') + '</button>'
       : '<button class="btn primary" data-act="cookrate" style="margin:0">Bewerten</button>') + '</div>';
   el.hidden = false;
 }
+let swipeX = null;
+document.addEventListener('touchstart', e => { swipeX = cook && !$('#cook').hidden && e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+document.addEventListener('touchend', e => {
+  if (swipeX === null || !cook) return;
+  const dx = e.changedTouches[0].clientX - swipeX; swipeX = null;
+  const n = rec(cook.rid).steps.length;
+  if (Math.abs(dx) < 70) return;
+  if (dx < 0 && cook.i < n) { cook.i++; renderCook(); } else if (dx > 0 && cook.i > -1) { cook.i--; renderCook(); }
+}, { passive: true });
 
 /* ---------- Zutaten-Auswahl ---------- */
 let picker = null;
@@ -581,11 +650,17 @@ document.addEventListener('click', e => {
     case 'dportions': UI.portions = Math.max(1, Math.min(12, UI.portions + parseInt(el.dataset.d, 10))); setSheet(detailHtml(UI.detail)); break;
     case 'cook': openCook(id); break;
     case 'cookclose': closeCook(); break;
+    case 'timer': { const r = rec(cook.rid), t = stepTimes(r.steps[cook.i])[parseInt(el.dataset.j, 10)]; if (t) { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (x) { /* ok */ } cook.timers.push({ id: ++cook.tid, label: t.label, end: Date.now() + t.sec * 1000 }); toast('Timer gestartet: ' + t.label); renderCook(); } break; }
+    case 'timerx': cook.timers = cook.timers.filter(x => String(x.id) !== el.dataset.id); renderCook(); break;
+    case 'cportion': UI.portions = Math.max(1, Math.min(12, UI.portions + parseInt(el.dataset.d, 10))); renderCook(); break;
+    case 'cingcheck': cook.checked[el.dataset.i] = !cook.checked[el.dataset.i]; renderCook(); break;
+    case 'cbig': cook.big = !cook.big; renderCook(); break;
     case 'cooknext': cook.i++; renderCook(); break;
     case 'cookprev': cook.i = Math.max(-1, cook.i - 1); renderCook(); break;
     case 'cookrate': { const rid = cook.rid; closeCook(); openRate(rid); break; }
     case 'rate': openRate(id); break;
     case 'star': rate(id, parseInt(el.dataset.n, 10)); break;
+    case 'varmain': S.prefs.varMain = el.checked; save(); toast(el.checked ? 'Abwechslung an' : 'Abwechslung aus'); break;
     case 'gotoshop': e.preventDefault(); UI.tab = 'shop'; render(); break;
     case 'pdays': UI.planDays = Math.max(1, Math.min(7, UI.planDays + parseInt(el.dataset.d, 10))); renderPlan(); break;
     case 'genplan': genPlan(); break;
