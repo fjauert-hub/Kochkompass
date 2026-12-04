@@ -20,9 +20,12 @@ function load() {
 }
 let S = load();
 S.thumbs = S.thumbs || [];
-S.customIng = S.customIng || {}; S.over = S.over || {}; S.hidden = S.hidden || [];
+S.customIng = S.customIng || {}; S.over = S.over || {}; S.hidden = S.hidden || []; S.tomb = S.tomb || {}; S.mod = S.mod || {};
 Object.keys(S.customIng).forEach(k => { ING[k] = S.customIng[k]; });
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* voll/privat */ } }
+function save() {
+  try { if (typeof Sync !== 'undefined') Sync.onSave(); } catch (e) { /* Sync optional */ }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* voll/privat */ }
+}
 KK.applyPriors(S);
 
 const UI = { tab: 'today', meal: 'dinner', quick: false, seed: 0, q: '', filter: 'all', showAll: false, planDays: 5, detail: null, portions: 2 };
@@ -259,7 +262,7 @@ function openRate(rid) {
 function rate(rid, n) {
   const r = rec(rid);
   S.history = S.history.filter(h => !(h.rid === rid && h.date === today()));
-  S.history.push({ rid, date: today(), stars: n });
+  S.history.push({ rid, date: today(), stars: n, ts: Date.now() });
   const pi = S.plan.find(p => p.rid === rid && !p.done);
   if (pi) pi.done = true;
   KK.applyPriors(S);
@@ -354,7 +357,7 @@ function renderMe() {
   h += '<h2>Vorrat (muss ich nicht einkaufen)</h2><div class="card"><div class="meta">' + S.pantry.length + ' Zutaten, z. B. ' + esc(S.pantry.slice(0, 5).map(id => ING[id] ? ING[id].name : id).join(', ')) + ' …</div><button class="btn" data-act="pantry">Vorrat bearbeiten</button></div>';
   h += '<h2>Verlauf</h2><div class="card" style="padding:4px 14px">' + (S.history.length ? S.history.slice().reverse().slice(0, 15).map(x => { const r = rec(x.rid); return r ? '<div class="item" data-act="open" data-id="' + r.id + '"><div class="e">' + r.emoji + '</div><div class="grow"><div class="t">' + esc(r.name) + '</div><div class="meta">' + esc(dateLabel(x.date)) + '</div></div><div>' + '⭐'.repeat(x.stars) + '</div></div>' : ''; }).join('') : '<div class="muted" style="padding:10px 0">Noch nichts gekocht.</div>') + '</div>';
   h += (S.hidden.length ? '<h2>Ausgeblendete Rezepte</h2><div class="card" style="padding:4px 14px">' + S.hidden.map(id => { const r = RECIPES.find(x => x.id === id); return r ? '<div class="item"><div class="e">' + r.emoji + '</div><div class="grow t">' + esc(r.name) + '</div><button class="btn small" data-act="unhide" data-id="' + id + '">Zeigen</button></div>' : ''; }).join('') + '</div>' : '') +
-    '<h2>Daten</h2><div class="card"><button class="btn" data-act="recexport">Nur Rezepte exportieren</button><label class="btn" style="cursor:pointer">Rezepte importieren<input type="file" id="impRec" accept="application/json" hidden></label><button class="btn" data-act="export">Sicherung speichern</button><label class="btn" style="cursor:pointer">Sicherung laden<input type="file" id="impFile" accept="application/json" hidden></label>' +
+    syncCard() + '<h2>Daten</h2><div class="card"><button class="btn" data-act="recexport">Nur Rezepte exportieren</button><label class="btn" style="cursor:pointer">Rezepte importieren<input type="file" id="impRec" accept="application/json" hidden></label><button class="btn" data-act="export">Sicherung speichern</button><label class="btn" style="cursor:pointer">Sicherung laden<input type="file" id="impFile" accept="application/json" hidden></label>' +
     '<button class="btn danger" data-act="reset">Alles zurücksetzen</button><div class="muted" style="font-size:12px">Alle Daten bleiben auf diesem Gerät.</div></div>';
   $('#main').innerHTML = h;
 }
@@ -447,6 +450,7 @@ function saveRecipe(final) {
     months: E.months && E.months.length ? E.months.slice().sort((a, b) => a - b) : null,
     ing: rows.map(i => ({ id: findIng(i.name), amount: i.amount, unit: i.unit })), steps: E.steps.map(s => s.trim()).filter(Boolean), custom: !E.id || !isBuiltin(E.id) };
   if (!r.steps.length) r.steps = ['Nach Belieben zubereiten.'];
+  r.updated = Date.now();
   if (E.id && isBuiltin(E.id)) { r.edited = true; S.over[r.id] = r; }
   else if (E.id) S.custom = S.custom.map(x => x.id === r.id ? r : x);
   else S.custom.push(r);
@@ -456,12 +460,54 @@ function saveRecipe(final) {
 
 function toggleNiFlag(n, f) { const x = E.newIng[n]; const i = x.flags.indexOf(f); x.flags = i >= 0 ? x.flags.replace(f, '') : x.flags + f; setSheet(newIngHtml()); }
 
+
+/* ---------- Synchronisation (GitHub) ---------- */
+function ago(ts) {
+  if (!ts) return 'noch nie';
+  const m = Math.round((Date.now() - ts) / 60000);
+  return m < 1 ? 'gerade eben' : m < 60 ? 'vor ' + m + ' Min.' : 'vor ' + Math.round(m / 60) + ' Std.';
+}
+function syncCard() {
+  const c = Sync.cfg();
+  let h = '<h2>Synchronisation</h2><div class="card">';
+  if (!Sync.enabled()) {
+    h += '<div class="meta" style="margin-bottom:8px">Hält Rezepte, Plan und Einkaufsliste auf allen Geräten gleich, über eine Datei in einem privaten GitHub-Repo.</div>' +
+      '<small>Repo (Name/Repo)</small><input type="text" id="syRepo" placeholder="fjauert-hub/Kochkompass-Daten" value="' + esc(c.repo) + '" autocapitalize="off" autocorrect="off">' +
+      '<div style="height:8px"></div><small>Zugangs-Token</small><input type="password" id="syTok" placeholder="github_pat_…" autocapitalize="off" autocorrect="off">' +
+      '<button class="btn primary" data-act="syncconnect">Verbinden</button><div class="muted" style="font-size:12px">Anleitung steht in der README.</div>';
+  } else {
+    h += '<div class="row"><div class="grow"><b>Verbunden</b><div class="meta">' + esc(c.repo) + '</div><div class="meta" id="syStatus"></div></div></div>' +
+      '<button class="btn primary" data-act="syncnow">🔄 Jetzt synchronisieren</button>' +
+      '<label class="row" style="margin:8px 0"><input type="checkbox" id="syTaste" data-act="synctaste"' + (c.taste ? ' checked' : '') + '> <span class="grow">Geschmacksprofil, Bewertungen und Vorlieben mitsynchronisieren</span></label>' +
+      '<button class="btn danger" data-act="syncoff">Verbindung trennen</button>';
+  }
+  return h + '</div>';
+}
+function syncUi() {
+  const b = $('#syncBtn');
+  if (b) {
+    b.hidden = !Sync.enabled();
+    b.textContent = Sync.state.busy ? '⏳' : Sync.state.error ? '⚠️' : '🔄';
+    b.title = Sync.state.error ? 'Sync-Fehler: ' + Sync.state.error : 'Synchronisieren (zuletzt ' + ago(Sync.state.last) + ')';
+    b.classList.toggle('spin', !!Sync.state.busy);
+  }
+  const st = $('#syStatus');
+  if (st) st.textContent = Sync.state.busy ? 'Synchronisiere …' : Sync.state.error ? '⚠️ ' + Sync.state.error : 'Zuletzt: ' + ago(Sync.state.last);
+}
+function afterSync() {
+  const active = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (!$('#sheet').hidden || cook || active) { toast('Neue Daten von einem anderen Gerät geladen'); updateBadge(); return; }
+  render();
+  toast('Neue Daten geladen');
+}
+
 /* ---------- Rendern ---------- */
 function render() {
   document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === UI.tab));
   ({ today: renderToday, plan: renderPlan, shop: renderShop, recipes: renderRecipes, me: renderMe })[UI.tab]();
   $('#main').scrollTop = 0;
   updateBadge();
+  syncUi();
 }
 
 /* ---------- Ereignisse ---------- */
@@ -488,9 +534,9 @@ document.addEventListener('click', e => {
       const l = KK.suggest(S, ctxToday(), 8);
       if (l.length) openRecipe(l[Math.floor(Math.random() * l.length)].r.id); break;
     }
-    case 'like': { const r = rec(id); S.thumbs.push({ rid: id, v: 0.5 }); KK.learn(S, r, 0.5); save(); toast('Merke ich mir 👍'); break; }
+    case 'like': { const r = rec(id); S.thumbs.push({ rid: id, v: 0.5, ts: Date.now() }); KK.learn(S, r, 0.5); save(); toast('Merke ich mir 👍'); break; }
     case 'dislike': {
-      const r = rec(id); S.thumbs.push({ rid: id, v: -0.6 }); KK.learn(S, r, -0.6); S.snooze[id] = today(); save();
+      const r = rec(id); S.thumbs.push({ rid: id, v: -0.6, ts: Date.now() }); KK.learn(S, r, -0.6); S.snooze[id] = today(); save();
       toast('Okay, weniger davon'); render(); break;
     }
     case 'addplan': addToPlan(id); if (inSheet) closeSheet(); if (UI.tab === 'plan') render(); break;
@@ -550,10 +596,10 @@ document.addEventListener('click', e => {
     case 'eback': setSheet(editorHtml()); break;
     case 'niflag': toggleNiFlag(parseInt(el.dataset.i, 10), v); break;
     case 'customdel': if (confirm('Dieses Rezept löschen?')) {
-      if (isBuiltin(id)) { S.hidden.push(id); delete S.over[id]; } else S.custom = S.custom.filter(r => r.id !== id);
+      if (isBuiltin(id)) { S.hidden.push(id); delete S.over[id]; S.tomb['o:' + id] = Date.now(); } else { S.custom = S.custom.filter(r => r.id !== id); S.tomb['c:' + id] = Date.now(); }
       S.plan = S.plan.filter(p => p.rid !== id); S.favs = S.favs.filter(x => x !== id); KK.applyPriors(S); save(); closeSheet(); render(); updateBadge();
     } break;
-    case 'restore': delete S.over[id]; KK.applyPriors(S); save(); openRecipe(id); toast('Original wiederhergestellt'); break;
+    case 'restore': delete S.over[id]; S.tomb['o:' + id] = Date.now(); KK.applyPriors(S); save(); openRecipe(id); toast('Original wiederhergestellt'); break;
     case 'unhide': S.hidden = S.hidden.filter(x => x !== id); save(); renderMe(); toast('Rezept wieder da'); break;
     case 'recexport': {
       const data = { kochkompass: 'rezepte', custom: S.custom, over: S.over, hidden: S.hidden, ing: S.customIng };
@@ -587,6 +633,20 @@ document.addEventListener('click', e => {
       link.href = url; link.download = 'kochkompass-sicherung.json'; document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000); break;
     }
+    case 'syncconnect': {
+      const repo = ($('#syRepo').value || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, ''), tok = ($('#syTok').value || '').trim();
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !tok) { toast('Bitte Repo (Name/Repo) und Token eintragen'); break; }
+      el.disabled = true; el.textContent = 'Prüfe …';
+      Sync.test(repo, tok).then(r => {
+        Sync.setCfg(Object.assign(Sync.cfg(), { repo, token: tok }));
+        if (!r.private) toast('Achtung: das Repo ist öffentlich');
+        syncUi(); render(); Sync.now(true);
+      }).catch(err => { toast((err && err.message === 'Failed to fetch') ? 'Keine Verbindung' : err.message); el.disabled = false; el.textContent = 'Verbinden'; });
+      break;
+    }
+    case 'syncnow': Sync.now(true); break;
+    case 'synctaste': Sync.setCfg(Object.assign(Sync.cfg(), { taste: el.checked })); Sync.now(false); break;
+    case 'syncoff': if (confirm('Verbindung trennen? Die Daten auf diesem Gerät bleiben erhalten.')) { Sync.setCfg(Object.assign(Sync.cfg(), { repo: '', token: '' })); syncUi(); render(); } break;
     case 'reset': if (confirm('Wirklich alle Daten löschen (Vorlieben, Bewertungen, Plan)?')) { localStorage.removeItem(KEY); location.reload(); } break;
   }
 });
@@ -623,7 +683,17 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'extraIn') { const b = document.querySelector('[data-act=extraadd]'); if (b) b.click(); } });
 
 /* ---------- Start ---------- */
+(() => {
+  const b = document.createElement('button');
+  b.id = 'syncBtn'; b.hidden = true; b.setAttribute('data-act', 'syncnow'); b.setAttribute('aria-label', 'Synchronisieren');
+  $('#top').appendChild(b);
+})();
 $('#sub').textContent = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 render();
 if (!S.prefs.onboarded) openOnboarding();
+Sync.snapshot(); syncUi();
+if (Sync.enabled()) Sync.now(false);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Sync.enabled()) Sync.now(false); });
+window.addEventListener('online', () => { if (Sync.enabled()) Sync.now(false); });
+setInterval(syncUi, 30000);
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(() => {});
