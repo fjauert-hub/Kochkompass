@@ -28,7 +28,7 @@ function save() {
 }
 KK.applyPriors(S);
 
-const UI = { tab: 'today', meal: 'dinner', quick: false, seed: 0, q: '', filter: 'all', showAll: false, planDays: 5, detail: null, portions: 2 };
+const UI = { tab: 'today', meal: 'dinner', quick: false, seed: 0, seen: [], shown: [], q: '', filter: 'all', showAll: false, planDays: 5, detail: null, portions: 2 };
 const today = () => KK.isoDay(Date.now());
 const month = () => new Date().getMonth() + 1;
 const rec = id => KK.byId(S, id);
@@ -55,7 +55,7 @@ function setSheet(html) { const p = $('#sheet .panel'), y = p.scrollTop; $('#she
 /* ---------- Heute ---------- */
 function ctxToday() {
   const wd = new Date().getDay(), weekday = wd >= 1 && wd <= 5;
-  return { today: today(), month: month(), meal: UI.meal, seed: String(UI.seed),
+  return { today: today(), month: month(), meal: UI.meal, seed: String(UI.seed), exclude: UI.seen,
     maxMin: UI.quick ? 25 : (UI.meal === 'dinner' && weekday ? S.prefs.maxWeek : 0), athome: S.athome };
 }
 
@@ -85,6 +85,7 @@ function renderToday() {
     '<button class="chip ' + (S.athome.length ? 'on' : '') + '" data-act="athome">🧺 Reste' + (S.athome.length ? ' (' + S.athome.length + ')' : '') + '</button>' +
     '<button class="chip" data-act="surprise">🎲 Überrasch mich</button></div>';
   const list = KK.suggest(S, ctxToday(), 5);
+  UI.shown = list.map(x => x.r.id);
   if (!list.length) h += '<div class="empty">Keine Rezepte gefunden. Lockere die Filter oder passe deine Vorlieben unter „Ich“ an.</div>';
   list.forEach(x => { h += sugCard(x); });
   h += '<button class="btn" data-act="reseed">🔄 Andere Vorschläge</button>';
@@ -561,9 +562,9 @@ document.addEventListener('click', e => {
   switch (a) {
     case 'close': closeSheet(); break;
     case 'open': openRecipe(id); break;
-    case 'meal': UI.meal = v; render(); break;
-    case 'quick': UI.quick = !UI.quick; render(); break;
-    case 'reseed': UI.seed++; render(); break;
+    case 'meal': UI.meal = v; UI.seen = []; render(); break;
+    case 'quick': UI.quick = !UI.quick; UI.seen = []; render(); break;
+    case 'reseed': UI.seen = UI.seen.concat(UI.shown).slice(-60); UI.seed++; render(); break;
     case 'athome': openPicker('Was hast du noch da?', S.athome, sel => { S.athome = sel; save(); render(); }); break;
     case 'surprise': {
       const l = KK.suggest(S, ctxToday(), 8);

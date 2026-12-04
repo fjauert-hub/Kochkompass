@@ -163,9 +163,13 @@ const KK = (() => {
   function suggest(st, ctx, n) {
     const list = candidates(st, ctx).map(r => {
       const sc = score(st, r, ctx);
-      const jitter = (hash(ctx.today + r.id + (ctx.seed || '')) % 100) / 100 * 0.12;
+      const jitter = (hash(ctx.today + r.id + (ctx.seed || '')) % 100) / 100 * (ctx.seed && ctx.seed !== '0' ? 0.35 : 0.12);
       return Object.assign({ r, rank: sc.s + jitter }, sc);
     }).sort((a, b) => b.rank - a.rank);
+    if (ctx.exclude && ctx.exclude.length) {
+      const fresh = list.filter(x => ctx.exclude.indexOf(x.r.id) < 0);
+      if (fresh.length >= n) { list.length = 0; list.push(...fresh); }
+    }
     const top = list.slice(0, Math.max(0, n - 1));
     const rest = list.slice(top.length);
     // Entdecken: bestes Rezept aus noch wenig bekannter Küche oder Hauptzutat
