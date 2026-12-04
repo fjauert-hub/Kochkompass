@@ -1,15 +1,17 @@
 :root {
   --bg: #fff7ee; --card: #ffffff; --card2: #fdeede; --line: #f0dcc6; --text: #2b2118; --muted: #8a7664;
   --accent: #e8642c; --accent2: #c94d1a; --good: #3a9d5d; --bad: #c8453b; --star: #f5a623;
-  --sat: env(safe-area-inset-top); --sab: env(safe-area-inset-bottom);
+  --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #16120e; --card: #221b15; --card2: #2c231b; --line: #3a2e24; --text: #f4eadf; --muted: #a48f7b; --accent: #ff7a3d; --accent2: #ff9361; }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+html, body { margin: 0; background: var(--bg); color: var(--text); overscroll-behavior: none;
   font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
-body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+html { position: fixed; inset: 0; width: 100%; overflow: hidden; }
+/* Fest an das sichtbare Fenster binden, damit die Seite in der iPhone-App (Home-Bildschirm) nicht verrutscht */
+body { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 input, select, textarea { font: inherit; color: var(--text); }
 small, .muted { color: var(--muted); }

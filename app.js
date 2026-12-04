@@ -692,6 +692,8 @@ $('#sub').textContent = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day:
 render();
 if (!S.prefs.onboarded) openOnboarding();
 Sync.snapshot(); syncUi();
+window.addEventListener('scroll', () => { if (window.scrollY) window.scrollTo(0, 0); });
+window.addEventListener('orientationchange', () => setTimeout(() => window.scrollTo(0, 0), 300));
 if (Sync.enabled()) Sync.now(false);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Sync.enabled()) Sync.now(false); });
 window.addEventListener('online', () => { if (Sync.enabled()) Sync.now(false); });
