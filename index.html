@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Kochkompass">
-<meta name="theme-color" content="#fff7ee" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#16120e" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="format-detection" content="telephone=no">
 <title>Kochkompass</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -16,18 +18,21 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header id="top"><h1>Kochkompass</h1><span id="sub"></span></header>
+<header id="top">
+  <div class="titles"><span id="sub"></span><h1 id="title">Heute</h1></div>
+</header>
 <main id="main"></main>
-<nav id="tabbar">
-  <button data-tab="today"><span>🍽️</span>Heute</button>
-  <button data-tab="plan"><span>📅</span>Plan</button>
-  <button data-tab="shop"><span>🛒</span>Einkauf<i id="shopBadge" hidden></i></button>
-  <button data-tab="recipes"><span>📖</span>Rezepte</button>
-  <button data-tab="me"><span>👤</span>Ich</button>
+<nav id="tabbar" aria-label="Bereiche">
+  <button data-tab="today"><span data-icon="forkKnife"></span>Heute</button>
+  <button data-tab="plan"><span data-icon="calendar"></span>Plan</button>
+  <button data-tab="shop"><span data-icon="cart"></span>Einkauf<i id="shopBadge" hidden></i></button>
+  <button data-tab="recipes"><span data-icon="book"></span>Rezepte</button>
+  <button data-tab="me"><span data-icon="person"></span>Ich</button>
 </nav>
-<div id="sheet" hidden><div class="backdrop"></div><div class="panel"><div class="grab"></div><div id="sheetBody"></div></div></div>
+<div id="sheet" hidden role="dialog" aria-modal="true"><div class="backdrop"></div><div class="panel"><div class="grab-zone"><div class="grab"></div></div><div id="sheetBody"></div></div></div>
 <div id="cook" hidden></div>
-<div id="toast" hidden></div>
+<div id="toast" hidden role="status" aria-live="polite"></div>
+<script src="icons.js"></script>
 <script src="data.js"></script>
 <script src="engine.js"></script>
 <script src="sync.js"></script>
