@@ -119,7 +119,7 @@ function renderToday() {
     const top = Object.keys(why).sort((x, y) => why[y] - why[x]).slice(0, 3).map(k => why[k] + '× ' + ({ 'Diät': 'wegen Ernährung', 'Laktose': 'wegen Laktose', 'Gluten': 'wegen Gluten', 'Nüsse': 'wegen Nüssen', 'Abneigung': 'wegen „Das mag ich nicht“', 'Saison': 'außerhalb der Saison' }[k] || k));
     h += '<div class="empty">Keine passenden Rezepte gefunden.' + (top.length ? '<br><small>Aussortiert: ' + esc(top.join(', ')) + '. Unter „Ich“ kannst du die Filter anpassen.</small>' : (S.snooze && Object.keys(S.snooze).length ? '' : '<br><small>Lockere die Filter unter „Ich“.</small>')) + '</div>';
   }
-  list.forEach(x => { h += sugCard(x); });
+  if (list.length) h += '<div class="sugs">' + list.map(sugCard).join('') + '</div>';
   h += '<button class="btn" data-act="reseed">' + ic('sync') + 'Andere Vorschläge</button>';
   h += '<div class="hint">Je öfter du Daumen hoch oder runter gibst und Gerichte bewertest, desto besser passen die Vorschläge.</div>';
   $('#main').innerHTML = h;
@@ -470,7 +470,10 @@ function prefsHtml() {
     '<h2>Das esse ich besonders gern</h2><div class="chips">' + p.likeIng.map(id => chip(true, 'plike', id, ING[id] ? ING[id].name.replace(/ \(.*\)/, '') : id)).join('') +
     '<button class="chip" data-act="plikemore">' + ic('plus') + 'Zutat wählen</button></div>' +
     '<h2>Unter der Woche höchstens</h2><div class="chips">' + [20, 30, 45, 60, 90].map(m => chip(p.maxWeek === m, 'pmax', String(m), m + ' Min.')).join('') + '</div>' +
-    '<h2>Portionen</h2><div class="card plan-head"><span class="grow">Standard-Portionen</span><span class="stepper"><button data-act="pport" data-d="-1" aria-label="Weniger">' + ic('minus') + '</button><b>' + p.portions + '</b><button data-act="pport" data-d="1" aria-label="Mehr">' + ic('plus') + '</button></span></div>';
+    '<h2>Portionen</h2><div class="card plan-head"><span class="grow">Standard-Portionen</span><span class="stepper"><button data-act="pport" data-d="-1" aria-label="Weniger">' + ic('minus') + '</button><b>' + p.portions + '</b><button data-act="pport" data-d="1" aria-label="Mehr">' + ic('plus') + '</button></span></div>' +
+    '<h2>Saison</h2><div class="card"><label class="optrow" style="margin-top:0"><span class="grow">Saisonal kochen<span class="meta" style="display:block;margin-top:2px">' +
+    (p.season !== false ? 'Saisongerichte nur zur passenden Zeit, Saisongemüse wird bevorzugt.' : 'Alle Gerichte das ganze Jahr, Saison spielt keine Rolle.') +
+    '</span></span><input type="checkbox" data-act="pseason"' + (p.season !== false ? ' checked' : '') + '></label></div>';
   return h;
 }
 
@@ -498,7 +501,7 @@ function renderMe() {
   h += (S.hidden.length ? '<h2>Ausgeblendete Rezepte</h2><div class="list">' + S.hidden.map(id => { const r = RECIPES.find(x => x.id === id); return r ? '<div class="item"><div class="e">' + r.emoji + '</div><div class="grow t">' + esc(r.name) + '</div><button class="btn small" data-act="unhide" data-id="' + id + '">Zeigen</button></div>' : ''; }).join('') + '</div>' : '') +
     syncCard() + '<h2>Daten</h2><div class="card" style="padding-top:4px;padding-bottom:4px"><button class="btn" data-act="recexport">' + ic('download') + 'Nur Rezepte exportieren</button><label class="btn">' + ic('upload') + 'Rezepte importieren<input type="file" id="impRec" accept="application/json" hidden></label><button class="btn" data-act="export">' + ic('download') + 'Sicherung speichern</button><label class="btn">' + ic('upload') + 'Sicherung laden<input type="file" id="impFile" accept="application/json" hidden></label>' +
     '<button class="btn danger" data-act="reset">' + ic('trash') + 'Alles zurücksetzen</button></div><div class="note">Alle Daten bleiben auf diesem Gerät.</div>';
-  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v14 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v15 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 
@@ -668,7 +671,7 @@ document.addEventListener('click', e => {
   if (!el) return;
   const a = el.dataset.act, id = el.dataset.id, v = el.dataset.v, d = el.dataset.date;
   const inSheet = !!el.closest('#sheet');
-  const refreshPrefs = () => { prefsChanged(); if (inSheet && $('#obBody')) $('#obBody').innerHTML = prefsHtml(); else render(); };
+  const refreshPrefs = () => { prefsChanged(); if (inSheet && $('#obBody')) $('#obBody').innerHTML = prefsHtml(); else { const y = $('#main').scrollTop; render(); $('#main').scrollTop = y; } };
 
   switch (a) {
     case 'close': closeSheet(); break;
@@ -701,6 +704,7 @@ document.addEventListener('click', e => {
     case 'cookrate': { const rid = cook.rid; closeCook(); openRate(rid); break; }
     case 'rate': openRate(id); break;
     case 'star': rate(id, parseInt(el.dataset.n, 10)); break;
+    case 'pseason': S.prefs.season = el.checked; refreshPrefs(); toast(el.checked ? 'Saisonal kochen an' : 'Saisonal kochen aus'); break;
     case 'varmain': S.prefs.varMain = el.checked; save(); toast(el.checked ? 'Abwechslung an' : 'Abwechslung aus'); break;
     case 'gotoshop': e.preventDefault(); UI.tab = 'shop'; render(); break;
     case 'pdays': UI.planDays = Math.max(1, Math.min(7, UI.planDays + parseInt(el.dataset.d, 10))); renderPlan(); break;

@@ -34,9 +34,12 @@
   --radius: 16px;
   --radius-sm: 12px;
   --gutter: 16px;
+  --content: 680px;
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
 
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
   --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
@@ -92,13 +95,21 @@ a { color: var(--tint); text-decoration: none; }
 /* ---------- Kopfzeile mit großem Titel ---------- */
 #top {
   position: relative; z-index: 10; display: flex; align-items: flex-end; gap: 10px;
-  padding: calc(var(--sat) + 10px) 20px 8px; background: var(--bg);
+  padding: calc(var(--sat) + 10px) max(calc(20px + var(--sar)), calc((100% - var(--content)) / 2 + 4px)) 8px max(calc(20px + var(--sal)), calc((100% - var(--content)) / 2 + 4px)); background: var(--bg);
   transition: background-color 0.25s, box-shadow 0.25s;
 }
 #top.scrolled { background: var(--material); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: 0 0.5px 0 var(--sep); }
 #top .titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #sub { color: var(--label2); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.01em; min-height: 16px; }
 #top h1 { margin: 0; font: 700 34px/1.12 var(--font-display); letter-spacing: 0.004em; }
+/* iPhone quer: wenig Höhe, daher kompakter Titel wie in iOS */
+@media (max-height: 500px) and (orientation: landscape) {
+  #top { padding-top: calc(var(--sat) + 6px); padding-bottom: 4px; }
+  #sub { display: none; }
+  #top h1 { font-size: 22px; }
+  #cook .step { font-size: 21px; }
+  #cook .step.big { font-size: 26px; }
+}
 
 #syncBtn {
   width: 36px; height: 36px; border-radius: 50%; flex: none; margin-bottom: 3px;
@@ -113,15 +124,25 @@ a { color: var(--tint); text-decoration: none; }
 
 main {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
-  padding: 6px var(--gutter) 28px;
+  padding: 6px calc(var(--gutter) + var(--sar)) 28px calc(var(--gutter) + var(--sal));
 }
-main > * { max-width: 680px; margin-left: auto; margin-right: auto; }
+main > * { max-width: var(--content); margin-left: auto; margin-right: auto; }
+/* iPad und große Fenster: breitere Spalte, Vorschläge nebeneinander */
+/* Breite Bildschirme: alles in einer zentrierten Spalte, auch Elemente mit eigenem Rand */
+@media (min-width: 720px) {
+  main > * { margin-left: auto !important; margin-right: auto !important; }
+  main > .chips-scroll { padding-left: 0; padding-right: 0; }
+}
+@media (min-width: 1000px) {
+  :root { --content: 900px; }
+  .sugs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; align-items: start; }
+}
 main.fade { animation: fadein 0.2s ease-out; }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- Tableiste ---------- */
 #tabbar {
-  display: flex; padding: 0 4px var(--sab); height: calc(49px + var(--sab));
+  display: flex; padding: 0 calc(4px + var(--sar)) var(--sab) calc(4px + var(--sal)); height: calc(49px + var(--sab));
   background: var(--material); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   box-shadow: 0 -0.5px 0 var(--sep); position: relative; z-index: 10;
 }
@@ -306,6 +327,10 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .amt { font-variant-numeric: tabular-nums; color: var(--label2); white-space: nowrap; font-size: 15px; }
 .item .btn.small { flex: none; }
 .card .row .btn.small.grow { white-space: nowrap; font-size: 14px; padding: 0 8px; }
+@media (max-width: 350px) { .card .row .btn.small.grow { font-size: 13px; padding: 0 4px; } }
+
+/* Lange deutsche Wörter (z. B. „Rahmgeschnetzeltes“) sauber trennen statt abschneiden */
+.t, .stitle, .sug h3, #top h1, .optrow, h2 { -webkit-hyphens: auto; hyphens: auto; overflow-wrap: break-word; }
 
 /* Eingabefelder */
 input[type=search], input[type=text], input[type=number], input[type=password], select, textarea {
@@ -321,7 +346,7 @@ select {
   background-repeat: no-repeat; background-position: right 8px center; background-size: 16px;
 }
 input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; }
-.searchfield { position: relative; }
+.searchfield { position: relative; display: block; }
 .searchfield .ic { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--label2); font-size: 17px; pointer-events: none; }
 .searchfield input { padding-left: 36px; height: 38px; }
 main .searchfield input { background: var(--fill2); }
@@ -376,7 +401,7 @@ ol.steps li + li { box-shadow: inset 0 0.5px 0 var(--sep); }
 /* ---------- Plan ---------- */
 .prow { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; position: relative; }
 .prow .pdate {
-  width: 48px; flex: none; text-align: center; line-height: 1.1; padding: 5px 0; border-radius: 12px;
+  width: 54px; flex: none; text-align: center; line-height: 1.1; padding: 5px 0; border-radius: 12px;
 }
 .prow .pdate b { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; color: var(--tint); letter-spacing: 0.02em; }
 .prow .pdate span { display: block; font: 500 22px/1.15 var(--font-display); color: var(--label); }
@@ -387,6 +412,13 @@ ol.steps li + li { box-shadow: inset 0 0.5px 0 var(--sep); }
 .prow .t { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; }
 .prow .ibtn { width: 32px; height: 32px; font-size: 16px; }
 .prow-acts { display: flex; gap: 6px; flex: none; }
+/* Schmale iPhones: Knöpfe unter den Namen, damit der Name Platz hat */
+@media (max-width: 400px) {
+  .prow { flex-wrap: wrap; row-gap: 8px; align-items: flex-start; }
+  .prow .grow { flex: 1 1 calc(100% - 64px); padding-top: 2px; }
+  .prow-acts { margin-left: 64px; }
+  .prow .pdate { align-self: flex-start; }
+}
 .plan-head { display: flex; align-items: center; gap: 12px; }
 .plan-head b { font-size: 17px; font-weight: 600; }
 
@@ -407,8 +439,9 @@ ol.steps li + li { box-shadow: inset 0 0.5px 0 var(--sep); }
 /* ---------- Kochmodus ---------- */
 #cook {
   position: fixed; inset: 0; z-index: 3000; background: var(--bg); display: flex; flex-direction: column;
-  padding: calc(var(--sat) + 10px) 20px calc(var(--sab) + 16px); animation: cookin 0.4s var(--ease);
+  padding: calc(var(--sat) + 10px) calc(20px + var(--sar)) calc(var(--sab) + 16px) calc(20px + var(--sal)); animation: cookin 0.4s var(--ease);
 }
+#cook > * { width: 100%; max-width: 760px; margin-left: auto; margin-right: auto; }
 @keyframes cookin { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 #cook > .row:first-child { min-height: 44px; }
 #cook > .row:first-child b { font-size: 17px; font-weight: 600; }
@@ -453,7 +486,7 @@ ol.steps li + li { box-shadow: inset 0 0.5px 0 var(--sep); }
   transform: translate(-50%, -16px); opacity: 0; transition: transform 0.4s var(--ease), opacity 0.3s;
   background: var(--material-thick); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   color: var(--label); box-shadow: var(--shadow-float);
-  padding: 11px 18px; border-radius: 999px; max-width: min(90%, 420px); text-align: center; font-size: 15px; font-weight: 500;
+  padding: 11px 18px; border-radius: 999px; width: max-content; max-width: min(calc(100vw - 32px), 420px); text-align: center; font-size: 15px; font-weight: 500;
 }
 #toast.show { transform: translate(-50%, 0); opacity: 1; }
 

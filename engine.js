@@ -48,7 +48,7 @@ const KK = (() => {
 
   /* ---- Filter ---- */
   function excluded(r, prefs, month) {
-    if (r.months && month && r.months.indexOf(month) < 0) return 'Saison';
+    if (prefs.season !== false && r.months && month && r.months.indexOf(month) < 0) return 'Saison';
     for (const i of r.ing) {
       const fl = ing(i.id).flags;
       if (prefs.dislikes.indexOf(i.id) >= 0) return 'Abneigung';
@@ -131,11 +131,13 @@ const KK = (() => {
       else if (d > 45) reasons.push('Schon lange nicht gekocht');
     }
     if (st.favs.indexOf(r.id) >= 0) { s += 0.15; reasons.push('Einer deiner Favoriten'); }
-    const sea = SEASON;
-    let seasonal = 0;
-    r.ing.forEach(i => { if (sea[i.id] && sea[i.id].indexOf(ctx.month) >= 0) seasonal++; });
-    if (seasonal) { s += Math.min(0.2, 0.1 * seasonal); }
-    if (r.months) { s += 0.1; reasons.push('Gerade Saison'); }
+    if (st.prefs.season !== false) {
+      const sea = SEASON;
+      let seasonal = 0;
+      r.ing.forEach(i => { if (sea[i.id] && sea[i.id].indexOf(ctx.month) >= 0) seasonal++; });
+      if (seasonal) { s += Math.min(0.2, 0.1 * seasonal); }
+      if (r.months) { s += 0.1; reasons.push('Gerade Saison'); }
+    }
     if (ctx.athome && ctx.athome.length) {
       const key = r.ing.filter(i => BASICS.indexOf(i.id) < 0);
       const have = key.filter(i => ctx.athome.indexOf(i.id) >= 0).length;
