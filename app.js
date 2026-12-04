@@ -101,16 +101,35 @@ function renderPlan() {
     '<span class="stepper"><button data-act="pdays" data-d="-1">−</button><b>' + UI.planDays + '</b><button data-act="pdays" data-d="1">+</button></span></div>' +
     '<button class="btn primary" data-act="genplan">' + (items.length ? '🎲 Neu würfeln (🔒 bleibt)' : '✨ Plan erstellen') + '</button></div>';
   if (!items.length) h += '<div class="empty">Noch nichts geplant. Ich stelle dir einen abwechslungsreichen Plan nach deinem Geschmack zusammen.</div>';
-  items.forEach(p => {
-    const r = rec(p.rid);
-    if (!r) return;
-    h += '<div class="card"><div class="date">' + esc(dateLabel(p.date)) + (p.done ? ' · gekocht ✓' : '') + '</div>' +
-      '<div class="row" style="margin-top:6px"><div class="grow" data-act="open" data-id="' + r.id + '"><div class="t" style="font-weight:700;font-size:17px">' + r.emoji + ' ' + esc(r.name) +
-      '</div><div class="meta">⏱ ' + r.minutes + ' Min. · ' + esc(KK.cap(r.cuisine)) + '</div></div></div>' +
-      '<div class="acts">' + (p.done ? '<button data-act="rate" data-id="' + r.id + '">⭐ Bewerten</button>' :
-        '<button class="' + (p.locked ? 'on' : '') + '" data-act="lock" data-date="' + p.date + '">' + (p.locked ? '🔒' : '🔓') + '</button>' +
-        '<button data-act="swap" data-date="' + p.date + '">↻ Tauschen</button><button class="p" data-act="cook" data-id="' + r.id + '">Kochen</button>') +
-      '<button data-act="rmplan" data-date="' + p.date + '">✕</button></div></div>';
+  const open = items.filter(p => !p.done && rec(p.rid));
+  if (open.length) {
+    const mins = open.reduce((n, p) => n + rec(p.rid).minutes, 0);
+    h += '<div class="meta" style="margin:0 4px 10px">' + open.length + (open.length === 1 ? ' Gericht' : ' Gerichte') + ' · Ø ' + Math.round(mins / open.length) + ' Min. · ' +
+      '<a href="#" data-act="gotoshop" style="color:var(--accent2);font-weight:600">zur Einkaufsliste</a></div>';
+  }
+  const wdShort = iso => new Intl.DateTimeFormat('de-DE', { weekday: 'short' }).format(new Date(iso + 'T12:00:00')).replace('.', '');
+  const row = p => {
+    const r = rec(p.rid), diff = KK.daysBetween(t, p.date), isT = diff === 0;
+    const when = diff === 0 ? 'Heute' : diff === 1 ? 'Morgen' : wdShort(p.date);
+    const dnum = new Date(p.date + 'T12:00:00').getDate();
+    return '<div class="prow' + (isT && !p.done ? ' today' : '') + (p.done ? ' done' : '') + '">' +
+      '<div class="pdate"><b>' + esc(when) + '</b><span>' + dnum + '.</span></div>' +
+      '<div class="grow" data-act="open" data-id="' + r.id + '"><div class="t">' + r.emoji + ' ' + esc(r.name) + '</div>' +
+      '<div class="meta">⏱ ' + r.minutes + ' Min. · ' + esc(KK.cap(r.cuisine)) + (p.done ? ' · gekocht ✓' : '') + '</div></div>' +
+      (p.done ? '<button class="ibtn" data-act="rate" data-id="' + r.id + '">⭐</button>' :
+        '<button class="ibtn' + (p.locked ? ' on' : '') + '" data-act="lock" data-date="' + p.date + '" title="Festhalten">' + (p.locked ? '🔒' : '🔓') + '</button>' +
+        '<button class="ibtn" data-act="swap" data-date="' + p.date + '" title="Tauschen">↻</button>') +
+      '<button class="ibtn" data-act="rmplan" data-date="' + p.date + '" title="Entfernen">✕</button></div>';
+  };
+  const groups = [
+    ['Diese Woche', items.filter(p => !p.done && KK.daysBetween(t, p.date) <= 6)],
+    ['Später', items.filter(p => !p.done && KK.daysBetween(t, p.date) > 6)],
+    ['Zuletzt gekocht', items.filter(p => p.done).reverse()]
+  ];
+  groups.forEach(g => {
+    const list = g[1].filter(p => rec(p.rid));
+    if (!list.length) return;
+    h += '<h2>' + g[0] + '</h2><div class="card" style="padding:4px 12px">' + list.map(row).join('') + '</div>';
   });
   h += '<button class="btn" data-act="pickadd">＋ Gericht hinzufügen</button>';
   $('#main').innerHTML = h;
@@ -180,15 +199,31 @@ function renderShop() {
     h += '</div>';
   }
   h += '<div class="row" style="margin-top:10px"><input type="text" id="extraIn" placeholder="Etwas hinzufügen …" class="grow"><button class="btn small primary" data-act="extraadd">＋</button></div>';
-  if (sl.home.length) {
-    h += '<h2>Hast du schon (Vorrat)</h2><div class="card" style="padding:4px 14px">';
-    sl.home.forEach(i => {
-      h += '<div class="item"><div class="grow"><div class="t">' + esc(i.name) + '</div></div><div class="amt">' + esc(i.text) + '</div>' +
-        '<button class="btn small" data-act="needit" data-id="' + i.id + '">Fehlt</button></div>';
+  const chk = sl.home.filter(i => !i.confirmed), okd = sl.home.filter(i => i.confirmed);
+  if (chk.length) {
+    h += '<h2>Vorrat kurz prüfen</h2><div class="meta" style="margin:-4px 4px 8px">Diese Zutaten sollten zu Hause sein. Schau kurz nach: Fehlt etwas, tippe auf „Fehlt“, dann kommt es auf die Liste.</div><div class="card" style="padding:4px 14px">';
+    chk.forEach(i => {
+      h += '<div class="item"><div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + esc(i.recipes.join(', ')) + '</div></div><div class="amt">' + esc(i.text) + '</div>' +
+        '<button class="btn small" data-act="pantryok" data-id="' + i.id + '">Da</button>' +
+        '<button class="btn small danger" data-act="needit" data-id="' + i.id + '">Fehlt</button></div>';
+    });
+    h += '</div>';
+  }
+  if (okd.length) {
+    h += '<h2>Vorrat geprüft</h2><div class="card" style="padding:4px 14px">';
+    okd.forEach(i => {
+      h += '<div class="item done"><div class="check">✓</div><div class="grow"><div class="t">' + esc(i.name) + '</div></div><div class="amt">' + esc(i.text) + '</div>' +
+        '<button class="btn small" data-act="needit" data-id="' + i.id + '">Fehlt doch</button></div>';
     });
     h += '</div>';
   }
   $('#main').innerHTML = h;
+}
+
+function pruneShop() {
+  const sl = KK.shoppingList(Object.assign({}, S, { shop: Object.assign({}, S.shop, { hide: {} }) })), live = {};
+  sl.groups.forEach(g => g.items.forEach(i => { live[i.key] = 1; }));
+  ['hide', 'checked'].forEach(f => { Object.keys(S.shop[f] || {}).forEach(k => { if (!live[k]) delete S.shop[f][k]; }); });
 }
 
 function updateBadge() {
@@ -549,11 +584,12 @@ document.addEventListener('click', e => {
     case 'cookrate': { const rid = cook.rid; closeCook(); openRate(rid); break; }
     case 'rate': openRate(id); break;
     case 'star': rate(id, parseInt(el.dataset.n, 10)); break;
+    case 'gotoshop': e.preventDefault(); UI.tab = 'shop'; render(); break;
     case 'pdays': UI.planDays = Math.max(1, Math.min(7, UI.planDays + parseInt(el.dataset.d, 10))); renderPlan(); break;
     case 'genplan': genPlan(); break;
     case 'lock': { const p = S.plan.find(x => x.date === d); if (p) p.locked = !p.locked; save(); renderPlan(); break; }
     case 'swap': swapDay(d); break;
-    case 'rmplan': S.plan = S.plan.filter(x => x.date !== d); save(); renderPlan(); updateBadge(); break;
+    case 'rmplan': S.plan = S.plan.filter(x => x.date !== d); pruneShop(); save(); renderPlan(); updateBadge(); break;
     case 'pickadd': {
       const list = KK.all(S).filter(r => r.meal !== 'breakfast' && !KK.excluded(r, S.prefs, month())).sort((a, b) => a.name.localeCompare(b.name, 'de'));
       openSheet('<button class="close" data-act="close">✕</button><div class="stitle">Gericht hinzufügen</div><div class="card" style="padding:4px 14px;margin-top:10px">' +
@@ -564,16 +600,17 @@ document.addEventListener('click', e => {
     case 'extracheck': { const x = S.shop.extra[parseInt(el.dataset.i, 10)]; if (x) x.done = !x.done; save(); renderShop(); break; }
     case 'extradel': e.stopPropagation(); S.shop.extra.splice(parseInt(el.dataset.i, 10), 1); save(); renderShop(); break;
     case 'extraadd': { const inp = $('#extraIn'); if (inp.value.trim()) { S.shop.extra.push({ name: inp.value.trim(), done: false }); save(); renderShop(); } break; }
-    case 'needit': S.pantry = S.pantry.filter(x => x !== id); save(); renderShop(); updateBadge(); break;
+    case 'needit': S.shop.need = S.shop.need || {}; S.shop.need[id] = true; if (S.shop.ok) delete S.shop.ok[id]; save(); renderShop(); updateBadge(); toast('Auf die Liste gesetzt'); break;
+    case 'pantryok': S.shop.ok = S.shop.ok || {}; S.shop.ok[id] = today(); save(); renderShop(); break;
     case 'shopdone': {
       const sl = KK.shoppingList(S); let n = 0;
-      sl.groups.forEach(g => g.items.forEach(i => { if (i.checked) { S.shop.hide = S.shop.hide || {}; S.shop.hide[i.key] = true; n++; } }));
+      sl.groups.forEach(g => g.items.forEach(i => { if (i.checked) { S.shop.hide = S.shop.hide || {}; S.shop.hide[i.key] = true; if (S.shop.need) delete S.shop.need[i.id]; n++; } }));
       S.shop.extra = S.shop.extra.filter(x => { if (x.done) n++; return !x.done; });
       save(); renderShop(); updateBadge(); toast(n ? n + ' Einträge entfernt' : 'Nichts abgehakt'); break;
     }
     case 'shopclear': if (confirm('Einkaufsliste komplett leeren?\nDie Gerichte bleiben im Plan, nur die Liste wird geleert.')) {
       S.plan.forEach(p => { if (!p.done) p.shopped = true; });
-      S.shop.extra = []; S.shop.checked = {}; S.shop.hide = {};
+      S.shop.extra = []; S.shop.checked = {}; S.shop.hide = {}; S.shop.need = {};
       save(); renderShop(); updateBadge(); toast('Einkaufsliste geleert');
     } break;
     case 'shopshare': {

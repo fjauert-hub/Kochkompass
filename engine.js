@@ -272,7 +272,11 @@ const KK = (() => {
       e.name = ing(e.id).name; e.cat = ing(e.id).cat; e.text = fmtAmount(e.amount, e.unit, true);
       e.checked = !!st.shop.checked[k];
       if (hide[k]) return;
-      (st.pantry.indexOf(e.id) >= 0 ? home : need).push(e);
+      const inPantry = st.pantry.indexOf(e.id) >= 0, nd = st.shop.need || {}, okd = st.shop.ok || {};
+      if (inPantry && !nd[e.id]) {
+        e.confirmed = !!okd[e.id] && daysBetween(okd[e.id], isoDay(Date.now())) < 14;
+        home.push(e);
+      } else { e.fromPantry = inPantry; need.push(e); }
     });
     const order = CATS.map(c => c[0]);
     const groups = CATS.map(c => ({ cat: c[0], name: c[1], items: need.filter(e => e.cat === c[0]).sort((a, b) => a.name.localeCompare(b.name, 'de')) }))

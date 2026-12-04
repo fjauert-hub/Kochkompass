@@ -110,3 +110,17 @@ ol.steps li { margin: 9px 0; }
 #syncBtn { margin-left: auto; width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 18px; align-self: center; }
 #syncBtn.spin { animation: kkspin 1s linear infinite; }
 @keyframes kkspin { to { transform: rotate(360deg); } }
+
+.prow { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.prow:last-child { border-bottom: 0; }
+.prow .pdate { width: 56px; flex: none; text-align: center; background: var(--card2); border-radius: 12px; padding: 6px 0; line-height: 1.2; }
+.prow .pdate b { display: block; font-size: 12px; }
+.prow .pdate span { font-size: 12px; opacity: .7; }
+.prow.today .pdate { background: var(--accent); color: #fff; }
+.prow.today .pdate span { opacity: .9; }
+.prow.done { opacity: .65; }
+.prow .grow { min-width: 0; }
+.prow .t { font-weight: 700; }
+.prow .ibtn { width: 34px; height: 34px; flex: none; }
+.prow .ibtn { width: 32px; height: 32px; font-size: 15px; }
+.prow.today { background: linear-gradient(90deg, rgba(255,140,60,.08), transparent); }
