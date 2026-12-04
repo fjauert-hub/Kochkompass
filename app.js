@@ -117,7 +117,7 @@ function genPlan() {
   const t = today();
   const keep = S.plan.filter(p => p.done || (p.locked && p.date >= t));
   S.plan = KK.genPlan(S, UI.planDays, t, keep);
-  S.shop.checked = {};
+  S.shop.checked = {}; S.shop.hide = {};
   save(); renderPlan(); updateBadge();
 }
 
@@ -130,6 +130,7 @@ function addToPlan(rid, date) {
     }
   }
   S.plan.push({ date: d, rid, done: false, locked: false });
+  S.shop.hide = {};
   S.plan.sort((a, b) => a.date.localeCompare(b.date));
   save(); updateBadge();
   toast('Zum Plan hinzugefügt: ' + dateLabel(d));
@@ -155,8 +156,9 @@ function shopText(sl) {
 function renderShop() {
   const sl = KK.shoppingList(S);
   const open = sl.groups.reduce((n, g) => n + g.items.filter(i => !i.checked).length, 0);
-  let h = '<div class="card"><div class="row"><div class="grow"><b>Einkaufsliste</b><div class="meta">' + S.plan.filter(p => !p.done).length + ' geplante Gerichte · ' + open + ' offen</div></div>' +
-    '<button class="btn small" data-act="shopshare">Teilen</button></div></div>';
+  let h = '<div class="card"><div class="row"><div class="grow"><b>Einkaufsliste</b><div class="meta">' + S.plan.filter(p => !p.done && !p.shopped).length + ' Gerichte auf der Liste · ' + open + ' offen</div></div>' +
+    '<button class="btn small" data-act="shopshare">Teilen</button></div>' +
+    '<div class="row" style="margin-top:10px;gap:8px"><button class="btn small grow" data-act="shopdone" style="margin:0">Abgehakte entfernen</button><button class="btn small danger grow" data-act="shopclear" style="margin:0">Liste leeren</button></div></div>';
   if (!sl.groups.length && !S.shop.extra.length) h += '<div class="empty">Die Liste füllt sich automatisch, sobald du Gerichte im Plan hast.</div>';
   sl.groups.forEach(g => {
     h += '<h2>' + esc(g.name) + '</h2><div class="card" style="padding:4px 14px">';
@@ -517,6 +519,17 @@ document.addEventListener('click', e => {
     case 'extradel': e.stopPropagation(); S.shop.extra.splice(parseInt(el.dataset.i, 10), 1); save(); renderShop(); break;
     case 'extraadd': { const inp = $('#extraIn'); if (inp.value.trim()) { S.shop.extra.push({ name: inp.value.trim(), done: false }); save(); renderShop(); } break; }
     case 'needit': S.pantry = S.pantry.filter(x => x !== id); save(); renderShop(); updateBadge(); break;
+    case 'shopdone': {
+      const sl = KK.shoppingList(S); let n = 0;
+      sl.groups.forEach(g => g.items.forEach(i => { if (i.checked) { S.shop.hide = S.shop.hide || {}; S.shop.hide[i.key] = true; n++; } }));
+      S.shop.extra = S.shop.extra.filter(x => { if (x.done) n++; return !x.done; });
+      save(); renderShop(); updateBadge(); toast(n ? n + ' Einträge entfernt' : 'Nichts abgehakt'); break;
+    }
+    case 'shopclear': if (confirm('Einkaufsliste komplett leeren?\nDie Gerichte bleiben im Plan, nur die Liste wird geleert.')) {
+      S.plan.forEach(p => { if (!p.done) p.shopped = true; });
+      S.shop.extra = []; S.shop.checked = {}; S.shop.hide = {};
+      save(); renderShop(); updateBadge(); toast('Einkaufsliste geleert');
+    } break;
     case 'shopshare': {
       const t = shopText(KK.shoppingList(S));
       if (navigator.share) navigator.share({ text: t }).catch(() => {});

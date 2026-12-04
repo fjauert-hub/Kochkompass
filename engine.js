@@ -250,7 +250,7 @@ const KK = (() => {
 
   /* ---- Einkaufsliste ---- */
   function shoppingList(st) {
-    const pending = st.plan.filter(p => !p.done);
+    const pending = st.plan.filter(p => !p.done && !p.shopped), hide = st.shop.hide || {};
     const map = {};
     pending.forEach(p => {
       const r = byId(st, p.rid);
@@ -271,6 +271,7 @@ const KK = (() => {
       const e = map[k];
       e.name = ing(e.id).name; e.cat = ing(e.id).cat; e.text = fmtAmount(e.amount, e.unit, true);
       e.checked = !!st.shop.checked[k];
+      if (hide[k]) return;
       (st.pantry.indexOf(e.id) >= 0 ? home : need).push(e);
     });
     const order = CATS.map(c => c[0]);
