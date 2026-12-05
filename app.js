@@ -838,7 +838,7 @@ function renderMe() {
   const nav = keys => '<div class="list me-nav">' + keys.map(k => { const pg = ME_PAGES[k];
     return '<div class="item" data-act="mepage" data-v="' + k + '"><span class="me-tile" style="--c:' + pg[2] + '">' + ic(pg[1]) + '</span><div class="grow t">' + esc(pg[0]) + '</div><span class="me-val">' + esc(meValue(k)) + '</span><span class="chev">' + ic('chevRight') + '</span></div>'; }).join('') + '</div>';
   h += '<h2>Einstellungen</h2>' + nav(['food', 'cook', 'shop', 'pantry']) + nav(['history', 'sync']);
-  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v26 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v27 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 
@@ -1003,9 +1003,13 @@ function syncUi() {
 }
 function afterSync() {
   const active = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-  if (!$('#sheet').hidden || cook || active) { toast('Neue Daten von einem anderen Gerät geladen'); updateBadge(); return; }
+  /* Still im Hintergrund aktualisieren: kein Hinweis (der kommt nur beim bewussten Sync)
+     und die Scrollposition bleibt, damit nichts springt. */
+  if (!$('#sheet').hidden || cook || active) { updateBadge(); return; }
+  const m = $('#main'), y = m.scrollTop;
   render();
-  toast('Neue Daten geladen');
+  m.scrollTop = Math.min(y, m.scrollHeight - m.clientHeight);
+  $('#top').classList.toggle('scrolled', m.scrollTop > 4);
 }
 
 /* ---------- Rendern ---------- */
