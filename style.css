@@ -609,3 +609,41 @@ body.dragging-item .list[data-cat] { transition: box-shadow 0.2s, transform 0.2s
 @keyframes stepL { from { transform: translateX(-40px); opacity: 0; } to { transform: none; opacity: 1; } }
 .acts button { border-radius: 999px; }
 .acts button.p { box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.35), 0 2px 8px color-mix(in srgb, var(--tint) 30%, transparent); }
+
+/* =========================================================
+   Plan: Tag für Tag
+   ========================================================= */
+.plan-card .pstats { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 2px; font-size: 14px; color: var(--label2); }
+.pstat { display: inline-flex; align-items: center; gap: 5px; }
+.pstat .ic { color: var(--tint); font-size: 15px; }
+.pstat b { color: var(--label); font-weight: 600; }
+.linkbtn.center { display: block; width: 100%; text-align: center; font-size: 15px; color: var(--tint); padding: 2px 0 6px; margin-top: -4px; }
+.pnotes { display: flex; flex-direction: column; gap: 8px; margin: 2px 4px 14px; font-size: 14px; color: var(--label2); line-height: 1.35; }
+.pnotes > div { display: flex; gap: 8px; align-items: flex-start; }
+.pnotes .ic { color: var(--tint); flex: none; margin-top: 2px; }
+.pnotes b { color: var(--label); font-weight: 600; }
+.tag2 { color: var(--tint); font-weight: 600; white-space: nowrap; }
+.tag2 .ic { margin-right: 2px; }
+.lockmark { color: var(--label2); }
+.prow.ptype-empty .t, .prow.ptype-free .t { color: var(--label2); font-weight: 500; }
+.prow.ptype-left .t { color: var(--label); font-weight: 500; }
+.prow.ptype-left .t .ic, .prow.ptype-free .t .ic { color: var(--tint); }
+.prow.ptype-empty .pdate span, .prow.ptype-free .pdate span { color: var(--label2); }
+.prow.ptype-left, .prow.ptype-free { background: color-mix(in srgb, var(--fill) 45%, transparent); }
+.plist .prow.drop-target { box-shadow: inset 0 0 0 2px var(--tint); border-radius: 14px; }
+.prow .grow[data-act="daymenu"] { cursor: pointer; }
+.banner.calm { background: var(--bg2) !important; color: var(--label); box-shadow: none; }
+.banner.calm .eyebrow { color: var(--tint); }
+
+/* Menüs in Fenstern (wie iOS-Kontextmenü) */
+.menu-item { min-height: 48px; }
+.menu-item .mi { width: 28px; display: inline-grid; place-items: center; color: var(--tint); font-size: 19px; flex: none; }
+.menu-item.danger, .menu-item.danger .mi { color: var(--red); }
+.list .item.menu-item + .item::before { left: 56px; }
+/* Plan-Zeilen haben nur noch 1–2 Knöpfe: auch auf schmalen iPhones in einer Zeile */
+@media (max-width: 400px) {
+  .plist .prow { flex-wrap: nowrap; align-items: center; }
+  .plist .prow .grow { flex: 1 1 auto; padding-top: 0; }
+  .plist .prow-acts { margin-left: 0; }
+  .plist .prow .pdate { align-self: center; }
+}

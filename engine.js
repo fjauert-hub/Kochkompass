@@ -202,14 +202,30 @@ const KK = (() => {
     return g;
   }
 
-  function genPlan(st, count, startDate, keep) {
+  /* Gerichte, die sich gut für zwei Tage kochen lassen (aufwärmen schmeckt) */
+  function batchable(r) {
+    if (!r || r.meal === 'salad' || r.meal === 'breakfast' || r.meal === 'dessert') return false;
+    if (['lachs', 'garnelen'].indexOf(proteinOf(r)[0]) >= 0) return false;
+    return r.meal === 'soup' || (r.tags || []).some(t => ['eintopf', 'curry', 'ofen', 'comfort'].indexOf(t) >= 0);
+  }
+
+  /* opts.batch: passende Gerichte auch mal für 2 Tage einplanen (am Folgetag gibt es Reste) */
+  function genPlan(st, count, startDate, keep, opts) {
     const out = (keep || []).slice();
-    const used = new Set(out.map(p => p.rid));
+    const used = new Set(out.filter(p => p.rid).map(p => p.rid));
     const today = isoDay(Date.now());
     const month = new Date(startDate).getMonth() + 1;
+    const dayOf = k => isoDay(Date.parse(startDate + 'T12:00:00') + k * DAY);
+    const taken = d => out.some(p => p.date === d) || out.some(p => p.days === 2 && isoDay(Date.parse(p.date + 'T12:00:00') + DAY) === d);
+    let batches = out.filter(p => p.days === 2 && p.date >= startDate).length;
+    const maxBatch = Math.max(1, Math.floor(count / 3.5));
     for (let k = 0; k < count; k++) {
-      const date = isoDay(Date.parse(startDate) + k * DAY);
-      if (out.some(p => p.date === date)) continue;
+      const date = dayOf(k);
+      if (taken(date)) continue;
+      /* nicht zwei Mal hintereinander „für 2 Tage“ – sonst gibt es ständig Reste */
+      const afterBatch = out.some(p => p.days === 2 && p.date === isoDay(Date.parse(date + 'T12:00:00') - 2 * DAY));
+      const wantBatch = !!(opts && opts.batch) && k < count - 1 && !taken(dayOf(k + 1)) && batches < maxBatch && !afterBatch &&
+        [1, 2, 3, 4, 5].indexOf(new Date(dayOf(k + 1) + 'T12:00:00').getDay()) >= 0;   /* Reste lieber an Arbeitstagen */
       const wd = new Date(date + 'T12:00:00').getDay();
       const weekday = wd >= 1 && wd <= 5;
       const ctx = { today, month, meal: 'dinner', maxMin: weekday ? st.prefs.maxWeek : 0, seed: 'plan' };
@@ -217,8 +233,8 @@ const KK = (() => {
         (!ctx.maxMin || r.minutes <= ctx.maxMin) && !snoozed(st, r.id, today));
       if (!pool.length) pool = all(st).filter(r => r.meal !== 'breakfast' && r.meal !== 'dessert' && !used.has(r.id) && !excluded(r, st.prefs, month));
       if (!pool.length) break;
-      const chosen = out.map(p => byId(st, p.rid)).filter(Boolean);
-      const prev = out.filter(p => p.date < date).sort((a, b) => b.date.localeCompare(a.date))[0];
+      const chosen = out.filter(p => p.rid).map(p => byId(st, p.rid)).filter(Boolean);
+      const prev = out.filter(p => p.date < date && p.rid).sort((a, b) => b.date.localeCompare(a.date))[0];
       const prevR = prev && byId(st, prev.rid);
       const shared = new Set();
       chosen.forEach(r => perishable(r).forEach(id => shared.add(id)));
@@ -240,13 +256,17 @@ const KK = (() => {
         }
         const sh = perishable(r).filter(id => shared.has(id)).length;
         s += Math.min(0.24, 0.08 * sh);
+        if (wantBatch && batchable(r)) s += 0.3;
+        if (!weekday && r.minutes >= 40) s += 0.08;   /* am Wochenende darf es aufwendiger sein */
         return { r, s };
       }).sort((a, b) => b.s - a.s).slice(0, 6);
       // gewichtete Zufallsauswahl unter den Besten
       const w = scored.map(x => Math.exp((x.s - scored[0].s) / 0.18));
       let t = Math.random() * w.reduce((a, b) => a + b, 0), pick = scored[0];
       for (let i = 0; i < scored.length; i++) { t -= w[i]; if (t <= 0) { pick = scored[i]; break; } }
-      out.push({ date, rid: pick.r.id, done: false });
+      const two = wantBatch && batchable(pick.r);
+      out.push(two ? { date, rid: pick.r.id, done: false, days: 2 } : { date, rid: pick.r.id, done: false });
+      if (two) batches++;
       used.add(pick.r.id);
     }
     return out.sort((a, b) => a.date.localeCompare(b.date));
@@ -283,7 +303,7 @@ const KK = (() => {
     pending.forEach(p => {
       const r = byId(st, p.rid);
       if (!r) return;
-      const k = (p.portions || st.prefs.portions) / r.servings;
+      const k = (p.portions || st.prefs.portions) * (p.days === 2 ? 2 : 1) / r.servings;
       r.ing.forEach(i => {
         let amount = i.amount * k, unit = i.unit;
         if (unit === 'kg') { amount *= 1000; unit = 'g'; }
@@ -360,5 +380,5 @@ const KK = (() => {
   }
 
   return { defaults, all, byId, ing, features, proteinOf, excluded, learn, applyPriors, taste, matchPercent, score, suggest, candidates,
-    genPlan, mainGroups, shoppingList, guessCat, fmtAmount, fmtNum, profile, isoDay, daysBetween, lastCooked, cap, MEALS, TAG_LABEL, PROTEINS };
+    genPlan, batchable, perishable, mainGroups, shoppingList, guessCat, fmtAmount, fmtNum, profile, isoDay, daysBetween, lastCooked, cap, MEALS, TAG_LABEL, PROTEINS };
 })();

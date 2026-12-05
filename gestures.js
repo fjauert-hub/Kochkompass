@@ -116,12 +116,16 @@
     document.body.appendChild(ghost);
     g.row.classList.add('drag-src');
     document.body.classList.add('dragging-item');
-    main.querySelectorAll('.list[data-cat]').forEach(l => l.classList.add('drop-ok'));
+    if (g.row.dataset.drag !== 'p') main.querySelectorAll('.list[data-cat]').forEach(l => l.classList.add('drop-ok'));
     autoScroll();
   }
   function listAt(x, y) {
     const el = document.elementFromPoint(x, y);
     if (!el) return null;
+    if (g.row.dataset.drag === 'p') {   /* Plan: auf einen anderen Tag ziehen */
+      const d = el.closest('[data-pday]');
+      return d && d !== g.row && !d.classList.contains('ptype-left') && !d.classList.contains('done') ? d : null;
+    }
     const l = el.closest('.list[data-cat]');
     if (l) return l;
     const h = el.closest('h2');
@@ -158,6 +162,11 @@
     document.body.classList.remove('dragging-item');
     main.querySelectorAll('.drop-ok, .drop-target').forEach(l => l.classList.remove('drop-ok', 'drop-target'));
     target = null;
+    if (!cancel && to && row.dataset.drag === 'p' && typeof movePlan === 'function') {
+      if (ghost) ghost.remove(); ghost = null;
+      movePlan(row.dataset.pday, to.dataset.pday);
+      return;
+    }
     if (!cancel && to && to !== row.parentElement && typeof moveShopItem === 'function') {
       if (ghost) ghost.remove(); ghost = null;
       seen(); moveShopItem(row, to.dataset.cat);

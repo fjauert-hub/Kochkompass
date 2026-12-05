@@ -30,7 +30,7 @@ function save() {
 }
 KK.applyPriors(S);
 
-const UI = { tab: 'today', meal: 'dinner', quick: false, seed: 0, seen: [], shown: [], q: '', filter: 'all', showAll: false, planDays: 5, detail: null, portions: 2 };
+const UI = { tab: 'today', meal: 'dinner', quick: false, seed: 0, seen: [], shown: [], q: '', filter: 'all', showAll: false, detail: null, portions: 2 };
 const today = () => KK.isoDay(Date.now());
 const month = () => new Date().getMonth() + 1;
 const rec = id => KK.byId(S, id);
@@ -98,9 +98,15 @@ function sugCard(x) {
 
 function renderToday() {
   const t = today();
-  const planned = S.plan.find(p => p.date === t && !p.done);
+  const planned = S.plan.find(p => p.date === t && !p.done && p.rid);
+  const todayInfo = dayInfo(t);
   let h = '';
-  if (planned && rec(planned.rid)) {
+  if (todayInfo.type === 'left') {
+    h += '<div class="banner"><div class="eyebrow">' + ic('undo') + 'Heute gibt es Reste</div><div class="row" style="margin-top:6px"><div class="grow"><b>' + todayInfo.r.emoji + ' ' + esc(todayInfo.r.name) +
+      '</b></div><button data-act="open" data-id="' + todayInfo.r.id + '">' + ic('book') + 'Rezept</button></div></div>';
+  } else if (todayInfo.type === 'free') {
+    h += '<div class="banner calm"><div class="eyebrow">' + ic('moon') + 'Heute kochfrei</div><div class="meta" style="margin-top:4px">Laut Plan kochst du heute nicht. Hunger? Unten gibt es trotzdem Ideen.</div></div>';
+  } else if (planned && rec(planned.rid)) {
     const r = rec(planned.rid);
     h += '<div class="banner"><div class="eyebrow">' + ic('calendar') + 'Heute geplant</div><div class="row" style="margin-top:6px"><div class="grow"><b>' + r.emoji + ' ' + esc(r.name) +
       '</b></div><button data-act="cook" data-id="' + r.id + '">' + ic('chef') + 'Kochen</button></div></div>';
@@ -126,80 +132,195 @@ function renderToday() {
 }
 
 /* ---------- Plan ---------- */
-function renderPlan() {
-  const t = today();
-  S.plan = S.plan.filter(p => !(p.done && KK.daysBetween(p.date, t) > 7) && (p.done || p.date >= t || p.locked));
-  const items = S.plan.slice().sort((a, b) => a.date.localeCompare(b.date));
-  let h = '<div class="card"><div class="plan-head"><div class="grow"><b>Wochenplan</b><div class="meta">Abendessen für ' + UI.planDays + (UI.planDays === 1 ? ' Tag' : ' Tage') + '</div></div>' +
-    '<span class="stepper"><button data-act="pdays" data-d="-1" aria-label="Weniger Tage">' + ic('minus') + '</button><b>' + UI.planDays + '</b><button data-act="pdays" data-d="1" aria-label="Mehr Tage">' + ic('plus') + '</button></span></div>' +
-    '<button class="btn primary" data-act="genplan">' + (items.length ? ic('dice') + 'Neu würfeln' : ic('sparkles') + 'Plan erstellen') + '</button>' +
-    (items.length ? '<div class="meta" style="text-align:center;margin-top:-2px">Festgehaltene Tage bleiben erhalten.</div>' : '') +
-    '<label class="optrow"><span class="grow">Abwechslung: nicht dieselbe Hauptzutat (Fleisch, Fisch, Gemüse)</span><input type="checkbox" data-act="varmain"' + (S.prefs.varMain !== false ? ' checked' : '') + '></label></div>';
-  if (!items.length) h += '<div class="empty">Noch nichts geplant. Ich stelle dir einen abwechslungsreichen Plan nach deinem Geschmack zusammen.</div>';
-  const open = items.filter(p => !p.done && rec(p.rid));
-  if (open.length) {
-    const mins = open.reduce((n, p) => n + rec(p.rid).minutes, 0);
-    h += '<div class="meta" style="margin:0 4px 10px">' + open.length + (open.length === 1 ? ' Gericht' : ' Gerichte') + ' · Ø ' + Math.round(mins / open.length) + ' Min. · ' +
-      '<a href="#" data-act="gotoshop" style="font-weight:600">Zur Einkaufsliste</a></div>';
-  }
-  const wdShort = iso => new Intl.DateTimeFormat('de-DE', { weekday: 'short' }).format(new Date(iso + 'T12:00:00')).replace('.', '');
-  const row = p => {
-    const r = rec(p.rid), diff = KK.daysBetween(t, p.date), isT = diff === 0;
-    const when = diff === 0 ? 'Heute' : diff === 1 ? 'Morgen' : wdShort(p.date);
-    const dnum = new Date(p.date + 'T12:00:00').getDate();
-    return '<div class="prow' + (isT && !p.done ? ' today' : '') + (p.done ? ' done' : '') + '">' +
-      '<div class="pdate"><b>' + esc(when) + '</b><span>' + dnum + '</span></div>' +
-      '<div class="grow" data-act="open" data-id="' + r.id + '"><div class="t">' + r.emoji + ' ' + esc(r.name) + '</div>' +
-      '<div class="meta">' + ic('clock') + ' ' + r.minutes + ' Min. · ' + esc(KK.cap(r.cuisine)) + (p.done ? ' · gekocht' : '') + '</div></div><div class="prow-acts">' +
-      (p.done ? '<button class="ibtn" data-act="rate" data-id="' + r.id + '" aria-label="Bewerten">' + ic('star') + '</button>' :
-        '<button class="ibtn' + (p.locked ? ' on' : '') + '" data-act="lock" data-date="' + p.date + '" aria-label="' + (p.locked ? 'Festgehalten' : 'Festhalten') + '" aria-pressed="' + !!p.locked + '">' + ic(p.locked ? 'lock' : 'lockOpen') + '</button>' +
-        '<button class="ibtn" data-act="swap" data-date="' + p.date + '" aria-label="Tauschen">' + ic('swap') + '</button>') +
-      '<button class="ibtn neutral" data-act="rmplan" data-date="' + p.date + '" aria-label="Entfernen">' + ic('xmark') + '</button></div></div>';
-  };
-  const groups = [
-    ['Diese Woche', items.filter(p => !p.done && KK.daysBetween(t, p.date) <= 6)],
-    ['Später', items.filter(p => !p.done && KK.daysBetween(t, p.date) > 6)],
-    ['Zuletzt gekocht', items.filter(p => p.done).reverse()]
-  ];
-  groups.forEach(g => {
-    const list = g[1].filter(p => rec(p.rid));
-    if (!list.length) return;
-    h += '<h2>' + g[0] + '</h2><div class="list">' + list.map(row).join('') + '</div>';
+/* Ein Eintrag pro Tag: Gericht {date, rid, days: 1|2, locked}, kochfreier Tag {date, free: true}.
+   „days: 2“ heißt: doppelte Menge kochen, am Folgetag gibt es Reste (wird nicht gespeichert, sondern abgeleitet). */
+const addDays = (iso, n) => KK.isoDay(Date.parse(iso + 'T12:00:00') + n * 86400000);
+const planDays = () => S.prefs.planDays || 7;
+const wdShort = iso => new Intl.DateTimeFormat('de-DE', { weekday: 'short' }).format(new Date(iso + 'T12:00:00')).replace('.', '');
+const dateLong = iso => new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso + 'T12:00:00'));
+function dayInfo(date) {
+  const p = S.plan.find(x => x.date === date && (x.free || rec(x.rid)));
+  if (p) return p.free ? { type: 'free', p } : { type: 'dish', p, r: rec(p.rid) };
+  const y = S.plan.find(x => x.date === addDays(date, -1) && x.days === 2 && rec(x.rid));
+  if (y) return { type: 'left', p: y, r: rec(y.rid) };
+  return { type: 'empty' };
+}
+/* Nach Verschieben/Ändern: „2 Tage“ zurücknehmen, wenn der Folgetag inzwischen belegt ist */
+function fixBatches() {
+  const msgs = [];
+  S.plan.forEach(p => {
+    if (p.days === 2 && S.plan.some(x => x !== p && x.date === addDays(p.date, 1))) { p.days = 1; const r = rec(p.rid); if (r) msgs.push(r.name); }
   });
-  h += '<button class="btn" data-act="pickadd">' + ic('plus') + 'Gericht hinzufügen</button>';
+  return msgs;
+}
+function planChanged() { fixBatches(); pruneShop(); save(); renderPlan(); updateBadge(); }
+
+function renderPlan() {
+  const t = today(), y = addDays(t, -1), n = planDays();
+  S.plan = S.plan.filter(p => p.done ? KK.daysBetween(p.date, t) <= 7 : (p.date >= t || (p.days === 2 && p.date === y)));
+  const days = Array.from({ length: n }, (_, i) => addDays(t, i)).map(d => Object.assign({ d }, dayInfo(d)));
+  const cookDays = days.filter(x => x.type === 'dish' && !x.p.done), leftDays = days.filter(x => x.type === 'left');
+  const freeDays = days.filter(x => x.type === 'free'), empty = days.filter(x => x.type === 'empty');
+  const unlocked = cookDays.filter(x => !x.p.locked).length;
+  const mins = cookDays.reduce((s, x) => s + x.r.minutes, 0);
+  const hm = m => m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' Min.' : '') : m + ' Min.';
+  const range = n > 1 ? wdShort(t) + ' ' + new Date(t + 'T12:00:00').getDate() + '. – ' + wdShort(days[n - 1].d) + ' ' + new Date(days[n - 1].d + 'T12:00:00').getDate() + '.' : 'Heute';
+
+  let h = '<div class="card plan-card"><div class="plan-head"><div class="grow"><b>' + (n === 7 ? 'Diese Woche' : 'Nächste ' + n + ' Tage') + '</b><div class="meta">Abendessen · ' + range + '</div></div>' +
+    '<span class="stepper"><button data-act="pdays" data-d="-1" aria-label="Weniger Tage">' + ic('minus') + '</button><b>' + n + '</b><button data-act="pdays" data-d="1" aria-label="Mehr Tage">' + ic('plus') + '</button></span></div>';
+  const stat = (icon, v, label, show) => show ? '<span class="pstat">' + ic(icon) + '<b>' + v + '</b> ' + label + '</span>' : '';
+  h += '<div class="pstats">' + stat('chef', cookDays.length, '× kochen', true) + stat('undo', leftDays.length, '× Reste', leftDays.length) +
+    stat('moon', freeDays.length, freeDays.length === 1 ? 'Tag frei' : 'Tage frei', freeDays.length) + stat('clock', hm(mins), 'am Herd', mins) + '</div>';
+  if (empty.length) h += '<button class="btn primary" data-act="planfill">' + ic('sparkles') + (empty.length === n ? 'Plan erstellen' : empty.length === 1 ? '1 freien Tag füllen' : empty.length + ' leere Tage füllen') + '</button>';
+  else if (unlocked) h += '<button class="btn primary" data-act="planall">' + ic('dice') + 'Neu würfeln</button>';
+  if (empty.length && unlocked) h += '<button class="linkbtn center" data-act="planall">Alle nicht festgehaltenen neu würfeln</button>';
+  h += '<label class="optrow"><span class="grow">Öfter für 2 Tage kochen<span class="meta" style="display:block;margin-top:2px">Eintöpfe, Currys & Co. doppelt kochen, am nächsten Tag gibt es Reste.</span></span><input type="checkbox" data-act="pbatch"' + (S.prefs.batch !== false ? ' checked' : '') + '></label>' +
+    '<label class="optrow"><span class="grow">Abwechslung: nicht dieselbe Hauptzutat hintereinander</span><input type="checkbox" data-act="varmain"' + (S.prefs.varMain !== false ? ' checked' : '') + '></label></div>';
+
+  /* Hinweise: geteilte Zutaten und Einkauf */
+  const cnt = {};
+  cookDays.forEach(x => new Set(KK.perishable(x.r)).forEach(id => { cnt[id] = (cnt[id] || 0) + 1; }));
+  const shared = Object.keys(cnt).filter(id => cnt[id] >= 2).map(id => KK.ing(id).name.replace(/ \(.*\)/, ''));
+  const notes = [];
+  if (shared.length) notes.push(ic('sparkles') + '<span><b>Weniger Reste:</b> ' + esc(shared.slice(0, 3).join(', ')) + (shared.length > 3 ? ' u. a.' : '') + ' ' + (shared.length === 1 ? 'wird' : 'werden') + ' für mehrere Gerichte genutzt.</span>');
+  if (cookDays.length) notes.push(ic('cart') + '<span>' + cookDays.length + (cookDays.length === 1 ? ' Gericht' : ' Gerichte') + ' auf der Einkaufsliste. <a href="#" data-act="gotoshop" style="font-weight:600">Zur Liste</a></span>');
+  if (notes.length) h += '<div class="pnotes">' + notes.map(x => '<div>' + x + '</div>').join('') + '</div>';
+
+  const row = x => {
+    const diff = KK.daysBetween(t, x.d), isT = diff === 0;
+    const when = diff === 0 ? 'Heute' : diff === 1 ? 'Morgen' : wdShort(x.d);
+    const done = x.type === 'dish' && x.p.done;
+    let mid, acts;
+    if (x.type === 'dish') {
+      mid = '<div class="grow" data-act="open" data-id="' + x.r.id + '"><div class="t">' + x.r.emoji + ' ' + esc(x.r.name) + '</div><div class="meta">' + ic('clock') + ' ' + x.r.minutes + ' Min. · ' + esc(KK.cap(x.r.cuisine)) +
+        (x.p.days === 2 ? ' · <span class="tag2">' + ic('undo') + 'für 2 Tage</span>' : '') + (x.p.locked && !done ? ' · <span class="lockmark" aria-label="Festgehalten">' + ic('lock') + '</span>' : '') + (done ? ' · gekocht' : '') + '</div></div>';
+      acts = done ? '<button class="ibtn" data-act="rate" data-id="' + x.r.id + '" aria-label="Bewerten">' + ic('star') + '</button>'
+        : '<button class="ibtn" data-act="swap" data-date="' + x.d + '" aria-label="Anderes Gericht">' + ic('dice') + '</button><button class="ibtn neutral" data-act="daymenu" data-date="' + x.d + '" aria-label="Mehr">' + ic('more') + '</button>';
+    } else if (x.type === 'left') {
+      mid = '<div class="grow" data-act="open" data-id="' + x.r.id + '"><div class="t">' + ic('undo') + ' Reste: ' + esc(x.r.name) + '</div><div class="meta">Vom Vortag · nichts zu kochen</div></div>';
+      acts = '<button class="ibtn neutral" data-act="daymenu" data-date="' + x.d + '" aria-label="Mehr">' + ic('more') + '</button>';
+    } else if (x.type === 'free') {
+      mid = '<div class="grow" data-act="daymenu" data-date="' + x.d + '"><div class="t">' + ic('moon') + ' Kein Kochen</div><div class="meta">Freier Tag, z. B. auswärts essen</div></div>';
+      acts = '<button class="ibtn neutral" data-act="daymenu" data-date="' + x.d + '" aria-label="Mehr">' + ic('more') + '</button>';
+    } else {
+      mid = '<div class="grow" data-act="daymenu" data-date="' + x.d + '"><div class="t">Noch nichts geplant</div><div class="meta">Vorschlag holen, selbst wählen oder frei lassen</div></div>';
+      acts = '<button class="ibtn" data-act="dayfill" data-date="' + x.d + '" aria-label="Vorschlag für diesen Tag">' + ic('sparkles') + '</button><button class="ibtn neutral" data-act="daymenu" data-date="' + x.d + '" aria-label="Mehr">' + ic('more') + '</button>';
+    }
+    return '<div class="prow ptype-' + x.type + (isT && !done ? ' today' : '') + (done ? ' done' : '') + '" data-pday="' + x.d + '"' + (x.type === 'dish' && !done ? ' data-drag="p"' : '') + '>' +
+      '<div class="pdate"><b>' + esc(when) + '</b><span>' + new Date(x.d + 'T12:00:00').getDate() + '</span></div>' + mid + '<div class="prow-acts">' + acts + '</div></div>';
+  };
+  const wk1 = days.filter(x => KK.daysBetween(t, x.d) <= 6), wk2 = days.filter(x => KK.daysBetween(t, x.d) > 6);
+  h += (wk2.length ? '<h2>Diese Woche</h2>' : '<h2>Tag für Tag</h2>') + '<div class="list plist">' + wk1.map(row).join('') + '</div>';
+  if (wk2.length) h += '<h2>Danach</h2><div class="list plist">' + wk2.map(row).join('') + '</div>';
+  if (cookDays.length > 1 && !localStorage.getItem('kk.planDragSeen')) h += '<div class="hint" style="margin:-2px 16px 12px">Tipp: Gericht gedrückt halten und auf einen anderen Tag ziehen, um Tage zu tauschen.</div>';
+  const past = S.plan.filter(p => p.done && p.date < t && rec(p.rid)).sort((a, b) => b.date.localeCompare(a.date));
+  if (past.length) h += '<h2>Zuletzt gekocht</h2><div class="list">' + past.map(p => { const r = rec(p.rid);
+    return '<div class="item" data-act="open" data-id="' + r.id + '"><div class="e">' + r.emoji + '</div><div class="grow"><div class="t">' + esc(r.name) + '</div><div class="meta">' + esc(dateLabel(p.date)) + '</div></div>' +
+      '<button class="ibtn" data-act="rate" data-id="' + r.id + '" aria-label="Bewerten">' + ic('star') + '</button></div>'; }).join('') + '</div>';
   $('#main').innerHTML = h;
 }
 
-function genPlan() {
+/* Leere Tage füllen (all = auch nicht festgehaltene Gerichte neu würfeln) */
+function genPlan(all) {
+  const t = today(), n = planDays();
+  const keep = S.plan.filter(p => p.done || p.free || p.locked || p.date < t || (!all && p.rid));
+  S.plan = KK.genPlan(S, n, t, keep, { batch: S.prefs.batch !== false });
+  if (all) { S.shop.checked = {}; S.shop.hide = {}; S.shop.reset = Date.now(); }
+  planChanged();
+}
+function fillDay(date) {
   const t = today();
-  const keep = S.plan.filter(p => p.done || (p.locked && p.date >= t));
-  S.plan = KK.genPlan(S, UI.planDays, t, keep);
-  S.shop.checked = {}; S.shop.hide = {}; S.shop.reset = Date.now();
-  save(); renderPlan(); updateBadge();
+  const others = S.plan.filter(p => p.date !== date);
+  S.plan = KK.genPlan(S, 1, date, others, { batch: false }).filter(p => p.date >= addDays(t, -1) || p.done);
+  planChanged();
 }
 
+/* Gericht selbst einplanen. Ohne Datum: erster freier Tag ab heute. Selbst gewählt = festgehalten. */
 function addToPlan(rid, date) {
   let d = date;
-  if (!d) {
-    for (let k = 0; k < 60; k++) {
-      const c = KK.isoDay(Date.parse(today() + 'T12:00:00') + k * 86400000);
-      if (!S.plan.some(p => p.date === c)) { d = c; break; }
-    }
-  }
-  S.plan.push({ date: d, rid, done: false, locked: false });
+  if (!d) for (let k = 0; k < 60; k++) { const c = addDays(today(), k); if (dayInfo(c).type === 'empty') { d = c; break; } }
+  if (!d) return;
+  const info = dayInfo(d);
+  if (info.type === 'left') info.p.days = 1;
+  S.plan = S.plan.filter(p => p.date !== d || p.done);
+  S.plan.push({ date: d, rid, done: false, locked: true });
   S.shop.hide = {};
   S.plan.sort((a, b) => a.date.localeCompare(b.date));
-  save(); updateBadge();
-  toast('Zum Plan hinzugefügt: ' + dateLabel(d));
+  planChanged();
+  toast('Eingeplant: ' + dateLabel(d));
 }
 
 function swapDay(date) {
-  const old = S.plan.find(p => p.date === date);
-  const others = S.plan.filter(p => p.date !== date);
+  const old = S.plan.find(p => p.date === date && p.rid);
+  const others = S.plan.filter(p => p !== old);
   if (old) S.snooze[old.rid] = today();
-  S.plan = KK.genPlan(S, 1, date, others);
-  if (old) delete S.snooze[old.rid];
-  save(); renderPlan(); updateBadge();
+  S.plan = KK.genPlan(S, 1, date, others, { batch: false });
+  if (old) { delete S.snooze[old.rid]; const nu = S.plan.find(p => p.date === date && p.rid); if (nu && old.days === 2 && KK.batchable(rec(nu.rid))) nu.days = 2; }
+  planChanged();
+}
+
+/* Zwei Tage tauschen (Verschieben per Menü oder Ziehen) */
+function movePlan(from, to) {
+  if (from === to) return;
+  const a = S.plan.find(p => p.date === from && !p.done && (p.rid || p.free));
+  const b = S.plan.find(p => p.date === to && !p.done && (p.rid || p.free));
+  if (!a) return;
+  if (dayInfo(to).type === 'left') { const src = dayInfo(to).p; src.days = 1; }
+  a.date = to;
+  if (b) b.date = from;
+  S.plan.sort((x, y) => x.date.localeCompare(y.date));
+  const lost = fixBatches();
+  try { localStorage.setItem('kk.planDragSeen', '1'); } catch (e) { /* privat */ }
+  pruneShop(); save(); renderPlan(); updateBadge();
+  toast(lost.length ? 'Getauscht · ' + lost[0] + ' nur noch für 1 Tag' : 'Getauscht: ' + wdShort(from) + ' ↔ ' + wdShort(to));
+}
+
+function menuItem(act, icon, label, extra, cls) {
+  return '<div class="item menu-item' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" ' + (extra || '') + '><span class="mi">' + ic(icon) + '</span><div class="grow t">' + label + '</div></div>';
+}
+function openDayMenu(date) {
+  const x = dayInfo(date), dd = 'data-date="' + date + '"';
+  let sub = 'Noch nichts geplant', items = '';
+  if (x.type === 'dish') {
+    sub = x.r.emoji + ' ' + esc(x.r.name);
+    const nextType = dayInfo(addDays(date, 1)).type;
+    items = menuItem('open', 'book', 'Rezept ansehen', 'data-id="' + x.r.id + '"') +
+      menuItem('swap', 'dice', 'Anderes Gericht vorschlagen', dd) +
+      menuItem('daypick', 'search', 'Gericht selbst auswählen', dd) +
+      (x.p.days === 2 ? menuItem('daydays', 'undo', 'Nur für 1 Tag kochen', dd + ' data-v="1"')
+        : menuItem('daydays', 'undo', 'Für 2 Tage kochen' + (nextType === 'empty' ? '' : '<span class="meta" style="display:block">ersetzt, was ' + esc(wdShort(addDays(date, 1))) + ' geplant ist</span>'), dd + ' data-v="2"')) +
+      menuItem('lock', x.p.locked ? 'lockOpen' : 'lock', x.p.locked ? 'Nicht mehr festhalten' : 'Festhalten (bleibt beim Neu-Würfeln)', dd) +
+      menuItem('daymove', 'swap', 'Mit anderem Tag tauschen', dd) +
+      menuItem('dayfree', 'moon', 'Kein Kochen an diesem Tag', dd) +
+      menuItem('rmplan', 'trash', 'Aus dem Plan entfernen', dd, 'danger');
+  } else if (x.type === 'left') {
+    sub = 'Reste: ' + esc(x.r.name);
+    items = menuItem('open', 'book', 'Rezept ansehen', 'data-id="' + x.r.id + '"') +
+      menuItem('daydays', 'chef', 'Doch frisch kochen', 'data-date="' + x.p.date + '" data-v="1"') +
+      menuItem('dayfree', 'moon', 'Kein Kochen an diesem Tag', dd);
+  } else if (x.type === 'free') {
+    sub = 'Kein Kochen';
+    items = menuItem('dayfill', 'sparkles', 'Doch etwas vorschlagen', dd) + menuItem('daypick', 'search', 'Gericht selbst auswählen', dd) +
+      menuItem('daymove', 'swap', 'Mit anderem Tag tauschen', dd) + menuItem('dayclear', 'xmark', 'Freien Tag aufheben', dd);
+  } else {
+    items = menuItem('dayfill', 'sparkles', 'Vorschlag für diesen Tag', dd) + menuItem('daypick', 'search', 'Gericht selbst auswählen', dd) +
+      menuItem('dayfree', 'moon', 'Kein Kochen an diesem Tag', dd);
+  }
+  openSheet(CLOSE + '<div class="stitle">' + esc(dateLong(date)) + '</div><div class="meta" style="font-size:15px">' + sub + '</div><div class="list" style="margin-top:16px">' + items + '</div>');
+}
+function openMoveMenu(date) {
+  const n = Math.max(planDays(), 7), t = today();
+  const opts = Array.from({ length: n }, (_, i) => addDays(t, i)).filter(d => d !== date).map(d => {
+    const x = dayInfo(d);
+    const what = x.type === 'dish' ? x.r.emoji + ' ' + esc(x.r.name) : x.type === 'free' ? 'Kein Kochen' : x.type === 'left' ? 'Reste: ' + esc(x.r.name) : 'Noch frei';
+    return '<div class="item" data-act="daymoveto" data-date="' + date + '" data-v="' + d + '"><div class="grow"><div class="t">' + esc(dateLong(d)) + '</div><div class="meta">' + what + '</div></div><span class="chev">' + ic('chevRight') + '</span></div>';
+  }).join('');
+  openSheet(CLOSE + '<div class="stitle">Tauschen mit …</div><div class="meta" style="font-size:15px">' + esc(dateLong(date)) + '</div><div class="list" style="margin-top:16px">' + opts + '</div>');
+}
+function openDayPick(date) {
+  const list = KK.all(S).filter(r => r.meal !== 'breakfast' && r.meal !== 'dessert' && !KK.excluded(r, S.prefs, month())).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  openSheet(CLOSE + '<div class="stitle">' + (date ? esc(dateLong(date)) : 'Gericht hinzufügen') + '</div><div class="list" style="margin-top:14px">' +
+    list.map(r => '<div class="item" data-act="addplan" data-id="' + r.id + '"' + (date ? ' data-date="' + date + '"' : '') + '><div class="e">' + r.emoji + '</div><div class="grow"><div class="t">' + esc(r.name) + '</div><div class="meta">' + ic('clock') + ' ' + r.minutes + ' Min.' + (KK.batchable(r) ? ' · gut für 2 Tage' : '') + '</div></div><span class="chev">' + ic('plus') + '</span></div>').join('') + '</div>');
 }
 
 /* ---------- Einkauf ---------- */
@@ -358,6 +479,8 @@ let cook = null, wake = null, cookTick = null, audioCtx = null;
 function openCook(rid) {
   cook = { rid, i: -1, timers: [], checked: {}, big: false, tid: 0 };
   UI.portions = S.prefs.portions;
+  const pe = S.plan.find(p => p.rid === rid && !p.done && p.days === 2);
+  if (pe) UI.portions = S.prefs.portions * 2;
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { wake = l; }).catch(() => {}); } catch (e) { /* ohne Display-Wachhalten */ }
   cookTick = setInterval(tickTimers, 1000);
   closeSheetQuiet(); renderCook();
@@ -508,7 +631,7 @@ function renderMe() {
   h += (S.hidden.length ? '<h2>Ausgeblendete Rezepte</h2><div class="list">' + S.hidden.map(id => { const r = RECIPES.find(x => x.id === id); return r ? '<div class="item"><div class="e">' + r.emoji + '</div><div class="grow t">' + esc(r.name) + '</div><button class="btn small" data-act="unhide" data-id="' + id + '">Zeigen</button></div>' : ''; }).join('') + '</div>' : '') +
     syncCard() + '<h2>Daten</h2><div class="card" style="padding-top:4px;padding-bottom:4px"><button class="btn" data-act="recexport">' + ic('download') + 'Nur Rezepte exportieren</button><label class="btn">' + ic('upload') + 'Rezepte importieren<input type="file" id="impRec" accept="application/json" hidden></label><button class="btn" data-act="export">' + ic('download') + 'Sicherung speichern</button><label class="btn">' + ic('upload') + 'Sicherung laden<input type="file" id="impFile" accept="application/json" hidden></label>' +
     '<button class="btn danger" data-act="reset">' + ic('trash') + 'Alles zurücksetzen</button></div><div class="note">Alle Daten bleiben auf diesem Gerät.</div>';
-  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v18 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v19 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 
@@ -696,7 +819,7 @@ document.addEventListener('click', e => {
       const r = rec(id); S.thumbs.push({ rid: id, v: -0.6, ts: Date.now() }); KK.learn(S, r, -0.6); S.snooze[id] = today(); save();
       toast('Okay, weniger davon'); render(); break;
     }
-    case 'addplan': addToPlan(id); if (inSheet) closeSheet(); if (UI.tab === 'plan') render(); break;
+    case 'addplan': if (inSheet) closeSheetQuiet(); addToPlan(id, d); if (UI.tab === 'plan') renderPlan(); break;
     case 'fav': toggle(S.favs, id); save(); setSheet(detailHtml(id)); break;
     case 'dportions': UI.portions = Math.max(1, Math.min(12, UI.portions + parseInt(el.dataset.d, 10))); setSheet(detailHtml(UI.detail)); break;
     case 'cook': openCook(id); break;
@@ -714,17 +837,43 @@ document.addEventListener('click', e => {
     case 'pseason': S.prefs.season = el.checked; refreshPrefs(); toast(el.checked ? 'Saisonal kochen an' : 'Saisonal kochen aus'); break;
     case 'varmain': S.prefs.varMain = el.checked; save(); toast(el.checked ? 'Abwechslung an' : 'Abwechslung aus'); break;
     case 'gotoshop': e.preventDefault(); UI.tab = 'shop'; render(); break;
-    case 'pdays': UI.planDays = Math.max(1, Math.min(7, UI.planDays + parseInt(el.dataset.d, 10))); renderPlan(); break;
-    case 'genplan': genPlan(); break;
-    case 'lock': { const p = S.plan.find(x => x.date === d); if (p) p.locked = !p.locked; save(); renderPlan(); break; }
-    case 'swap': swapDay(d); break;
-    case 'rmplan': S.plan = S.plan.filter(x => x.date !== d); pruneShop(); save(); renderPlan(); updateBadge(); break;
-    case 'pickadd': {
-      const list = KK.all(S).filter(r => r.meal !== 'breakfast' && r.meal !== 'dessert' && !KK.excluded(r, S.prefs, month())).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-      openSheet(CLOSE + '<div class="stitle">Gericht hinzufügen</div><div class="list" style="margin-top:14px">' +
-        list.map(r => '<div class="item" data-act="addplan" data-id="' + r.id + '"><div class="e">' + r.emoji + '</div><div class="grow"><div class="t">' + esc(r.name) + '</div><div class="meta">' + ic('clock') + ' ' + r.minutes + ' Min.</div></div><span class="chev">' + ic('plus') + '</span></div>').join('') + '</div>');
+    case 'pdays': S.prefs.planDays = Math.max(3, Math.min(14, planDays() + parseInt(el.dataset.d, 10))); save(); renderPlan(); break;
+    case 'genplan': case 'planfill': genPlan(false); break;
+    case 'planall': genPlan(true); toast('Neu gewürfelt, Festgehaltenes bleibt'); break;
+    case 'pbatch': S.prefs.batch = el.checked; save(); toast(el.checked ? 'Ich plane öfter für 2 Tage' : 'Jeden Tag frisch kochen'); break;
+    case 'lock': { const p = S.plan.find(x => x.date === d && x.rid); if (p) p.locked = !p.locked; save(); if (inSheet) closeSheet(); renderPlan(); break; }
+    case 'swap': if (inSheet) closeSheetQuiet(); swapDay(d); break;
+    case 'rmplan': if (inSheet) closeSheetQuiet(); S.plan = S.plan.filter(x => x.date !== d || x.done); planChanged(); break;
+    case 'daymenu': openDayMenu(d); break;
+    case 'dayfill': if (inSheet) closeSheetQuiet(); fillDay(d); break;
+    case 'daypick': openDayPick(d); break;
+    case 'pickadd': openDayPick(null); break;
+    case 'dayfree': {
+      if (inSheet) closeSheetQuiet();
+      const info = dayInfo(d);
+      if (info.type === 'left') info.p.days = 1;
+      S.plan = S.plan.filter(x => x.date !== d || x.done);
+      S.plan.push({ date: d, free: true });
+      S.plan.sort((x, y) => x.date.localeCompare(y.date));
+      planChanged(); toast(wdShort(d) + ': kein Kochen');
       break;
     }
+    case 'dayclear': if (inSheet) closeSheetQuiet(); S.plan = S.plan.filter(x => !(x.date === d && x.free)); planChanged(); break;
+    case 'daydays': {
+      if (inSheet) closeSheetQuiet();
+      const p = S.plan.find(x => x.date === d && x.rid && !x.done);
+      if (!p) break;
+      if (v === '2') {
+        const nd = addDays(d, 1);
+        S.plan = S.plan.filter(x => x.date !== nd || x.done);
+        p.days = 2; p.locked = true;
+        toast('Doppelt kochen, ' + wdShort(nd) + ' gibt es Reste');
+      } else { p.days = 1; toast('Nur für 1 Tag'); }
+      planChanged();
+      break;
+    }
+    case 'daymove': openMoveMenu(d); break;
+    case 'daymoveto': closeSheetQuiet(); movePlan(d, v); break;
     case 'shopcheck': S.shop.checked[el.dataset.k] = !S.shop.checked[el.dataset.k]; save(); renderShop(); updateBadge(); break;
     case 'extracheck': { const x = S.shop.extra[parseInt(el.dataset.i, 10)]; if (x) x.done = !x.done; save(); renderShop(); updateBadge(); break; }
     case 'extracat': {
