@@ -303,12 +303,13 @@ function movePlan(from, to) {
 /* Tag leeren (Wischen oder Menü), mit „Rückgängig“ */
 function removeDay(d) {
   const before = JSON.parse(JSON.stringify(S.plan)), info = dayInfo(d);
+  const shopBefore = JSON.parse(JSON.stringify({ checked: S.shop.checked || {}, hide: S.shop.hide || {} }));
   if (info.type === 'empty') return;
   let what = info.type === 'dish' ? info.r.name : info.type === 'free' ? 'Freier Tag' : 'Resteessen';
   if (info.type === 'left' && info.r) info.p.days = 1;   /* Vortag nur noch einfach kochen */
   S.plan = S.plan.filter(x => x.date !== d || x.done);
   planChanged();
-  toast(what + ' entfernt', 'Rückgängig', () => { S.plan = before; planChanged(); toast('Wiederhergestellt'); });
+  toast(what + ' entfernt', 'Rückgängig', () => { S.plan = before; Object.assign(S.shop, shopBefore); planChanged(); toast('Wiederhergestellt'); });
 }
 function menuItem(act, icon, label, extra, cls) {
   return '<div class="item menu-item' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" ' + (extra || '') + '><span class="mi">' + ic(icon) + '</span><div class="grow t">' + label + '</div></div>';
@@ -386,23 +387,21 @@ function shopText(sl) {
   return t;
 }
 
+function shopSeg(sl) {
+  const n = sl.home.filter(i => !i.confirmed).length;
+  return '<div class="seg shop-seg"><button data-act="shopview" data-v="list" class="' + (UI.shopView !== 'pantry' ? 'on' : '') + '">Einkaufsliste</button>' +
+    '<button data-act="shopview" data-v="pantry" class="' + (UI.shopView === 'pantry' ? 'on' : '') + '">Vorrat' + (n ? ' <span class="seg-badge">' + n + '</span>' : '') + '</button></div>';
+}
 function renderShop() {
+  if (UI.shopView === 'pantry') return renderPantry();
   const sl = KK.shoppingList(S);
   const open = sl.groups.reduce((n, g) => n + g.items.filter(i => !i.checked).length, 0);
-  let h = '<div class="card"><div class="row"><div class="grow"><b>Einkaufsliste</b><div class="meta">' + S.plan.filter(p => !p.done && !p.shopped && p.rid).length + ' Gerichte auf der Liste · ' + open + ' offen' + (sl.home.some(i => !i.confirmed) ? ' · ' + sl.home.filter(i => !i.confirmed).length + ' im Vorrat prüfen' : '') + '</div></div>' +
+  let h = shopSeg(sl) + '<div class="card"><div class="row"><div class="grow"><b>Einkaufsliste</b><div class="meta">' + S.plan.filter(p => !p.done && !p.shopped && p.rid).length + ' Gerichte auf der Liste · ' + open + ' offen' + (sl.home.some(i => !i.confirmed) ? ' · ' + sl.home.filter(i => !i.confirmed).length + ' im Vorrat prüfen' : '') + '</div></div>' +
     '<button class="ibtn" data-act="shopshare" aria-label="Teilen">' + ic('share') + '</button></div>' +
     '<div class="row" style="margin-top:12px;gap:8px"><button class="btn small grow" data-act="shopdone">Abgehakte entfernen</button><button class="btn small danger grow" data-act="shopclear">Liste leeren</button></div></div>';
   h += '<div class="row" style="margin:12px auto 4px"><input type="text" id="extraIn" placeholder="Etwas hinzufügen …" class="grow" enterkeyhint="done" style="background:var(--bg2)"><button class="ibtn on" data-act="extraadd" aria-label="Hinzufügen" style="width:44px;height:44px;font-size:20px">' + ic('plus') + '</button></div>';
-  const chk = sl.home.filter(i => !i.confirmed), okd = sl.home.filter(i => i.confirmed);
-  if (chk.length) {
-    h += '<h2>Erst Vorrat prüfen</h2><div class="meta" style="margin:-4px 4px 8px">Sollte zu Hause sein. Kurz nachschauen: „Fehlt“ setzt es auf die Liste.</div><div class="list">';
-    chk.forEach(i => {
-      h += '<div class="item"><div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + (i.rest ? '<span class="tag2">Rest da</span> · ' : '') + esc(i.text + ' · ' + i.recipes.join(', ')) + '</div></div>' +
-        '<button class="btn small" data-act="pantryok" data-id="' + i.id + '">Da</button>' +
-        '<button class="btn small danger" data-act="needit" data-id="' + i.id + '">Fehlt</button></div>';
-    });
-    h += '</div>';
-  }
+  const chk = sl.home.filter(i => !i.confirmed);
+  if (chk.length) h += '<div class="item check-banner" data-act="shopview" data-v="pantry"><span class="mi">' + ic('refrigerator') + '</span><div class="grow"><div class="t">' + chk.length + (chk.length === 1 ? ' Sache' : ' Sachen') + ' im Vorrat prüfen</div><div class="meta">' + esc(chk.slice(0, 3).map(i => i.name.replace(/ \(.*\)/, '')).join(', ')) + (chk.length > 3 ? ' …' : '') + '</div></div><span class="chev">' + ic('chevRight') + '</span></div>';
   if (!sl.groups.length && !sl.home.length) h += '<div class="empty">Die Liste füllt sich automatisch, sobald du Gerichte im Plan hast.</div>';
   sl.groups.forEach(g => {
     h += '<h2>' + esc(g.name) + '</h2><div class="list" data-cat="' + g.cat + '">';
@@ -414,7 +413,7 @@ function renderShop() {
         return;
       }
       h += '<div class="item ' + (i.checked ? 'done' : '') + '" data-act="shopcheck" data-k="' + esc(i.key) + '" data-id="' + i.id + '" data-drag="i" data-swipe="shophide"><div class="check">' + (i.checked ? ic('check') : '') + '</div>' +
-        '<div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + esc(i.recipes.join(', ')) + '</div></div><div class="amt">' + esc(i.text) + '</div></div>';
+        '<div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + (i.needOnly ? 'Fehlt im Vorrat' : esc(i.recipes.join(', '))) + '</div></div><div class="amt">' + esc(i.text) + '</div></div>';
     });
     h += '</div>';
   });
@@ -428,14 +427,44 @@ function renderShop() {
     });
     h += '</div>';
   }
-  if (okd.length) {
-    h += '<h2>Vorrat geprüft</h2><div class="list">';
-    okd.forEach(i => {
-      h += '<div class="item done"><div class="check">' + ic('check') + '</div><div class="grow"><div class="t">' + esc(i.name) + '</div></div><div class="amt">' + esc(i.text) + '</div>' +
-        '<button class="btn small" data-act="needit" data-id="' + i.id + '">Fehlt doch</button></div>';
+  $('#main').innerHTML = h;
+}
+
+/* ---------- Vorrat: prüfen, Fehlt, Angebrochenes, Grundvorrat ---------- */
+function renderPantry() {
+  const sl = KK.shoppingList(S), nd = S.shop.need || {}, nm = id => KK.ing(id).name.replace(/ \(.*\)/, '');
+  const onList = {};
+  sl.groups.forEach(g => g.items.forEach(i => { if (!i.extra) onList[i.id] = i; }));
+  let h = shopSeg(sl);
+  if (sl.home.length) {
+    const chk = sl.home.filter(i => !i.confirmed);
+    h += '<h2>Für deinen Plan</h2><div class="meta" style="margin:-4px 4px 8px">' + (chk.length ? 'Kurz nachschauen, ob genug da ist. „Fehlt“ setzt es auf die Einkaufsliste.' : 'Alles geprüft.') + '</div><div class="list">';
+    sl.home.slice().sort((a, b) => a.confirmed - b.confirmed).forEach(i => {
+      h += '<div class="item' + (i.confirmed ? ' done' : '') + '"><div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + (i.rest ? '<span class="tag2">Angebrochen</span> · ' : '') + esc(i.text + ' · ' + i.recipes.join(', ')) + '</div></div>' +
+        (i.confirmed ? '<span class="ok-mark">' + ic('check') + 'Da</span><button class="btn small" data-act="needit" data-id="' + i.id + '">Fehlt doch</button>'
+          : '<button class="btn small" data-act="pantryok" data-id="' + i.id + '">Da</button><button class="btn small danger" data-act="needit" data-id="' + i.id + '">Fehlt</button>') + '</div>';
     });
     h += '</div>';
   }
+  const miss = Object.keys(nd).filter(id => nd[id]);
+  if (miss.length) {
+    h += '<h2>Fehlt</h2><div class="list">' + miss.map(id => { const i = onList[id];
+      return '<div class="item"><div class="grow"><div class="t">' + esc(nm(id)) + '</div><div class="meta">' + (i && i.checked ? 'Im Einkaufswagen, ist nach dem Einkauf wieder da' : 'Steht auf der Einkaufsliste') + '</div></div>' +
+        '<button class="btn small" data-act="needundo" data-id="' + id + '">Doch da</button></div>'; }).join('') + '</div>';
+  }
+  const planned = S.plan.filter(p => !p.done && p.rid && rec(p.rid)).map(p => rec(p.rid));
+  h += '<h2>Angebrochenes & Reste</h2><div class="list">' + (S.athome.length ? S.athome.map(id => { const r = planned.find(x => x.ing.some(i => i.id === id));
+    return '<div class="item" data-swipe="restdel" data-k="' + esc(id) + '"><div class="grow"><div class="t">' + esc(nm(id)) + '</div><div class="meta">' + (r ? 'Wird verbraucht: ' + esc(r.name) : 'Plane ich bevorzugt ein') + '</div></div>' +
+      '<button class="btn small" data-act="restdel" data-k="' + esc(id) + '">Aufgebraucht</button></div>'; }).join('')
+    : '<div class="item muted">Nichts Angebrochenes eingetragen.</div>') +
+    '<div class="item menu-item" data-act="athome"><span class="mi">' + ic('plus') + '</span><div class="grow t" style="color:var(--tint)">Angebrochenes hinzufügen</div></div></div>';
+  h += '<h2>Grundvorrat</h2><div class="meta" style="margin:-4px 4px 8px">Hast du normalerweise immer da, kommt nicht auf die Liste. Geht etwas aus, tippe auf „Fehlt“.</div>';
+  CATS.forEach(c => {
+    const items = S.pantry.filter(id => ((S.prefs.ingCat && S.prefs.ingCat[id]) || KK.ing(id).cat) === c[0] && !nd[id]).sort((a, b) => nm(a).localeCompare(nm(b), 'de'));
+    if (!items.length) return;
+    h += '<div class="pantry-cat">' + esc(c[1]) + '</div><div class="list">' + items.map(id => '<div class="item"><div class="grow t">' + esc(nm(id)) + '</div><button class="btn small" data-act="needit" data-id="' + id + '">Fehlt</button></div>').join('') + '</div>';
+  });
+  h += '<button class="btn" data-act="pantry">' + ic('pencil') + 'Grundvorrat bearbeiten</button>';
   $('#main').innerHTML = h;
 }
 
@@ -780,8 +809,6 @@ function mePageHtml(page) {
     return h;
   }
   if (page === 'food' || page === 'cook' || page === 'shop') return prefsHtml(page);
-  if (page === 'pantry') return '<h2>Reste & Angebrochenes</h2><div class="card"><div class="meta" style="font-size:15px">' + (S.athome.length ? esc(S.athome.map(id => KK.ing(id).name.replace(/ \(.*\)/, '')).join(', ')) + '. Wird zuerst verplant und nicht neu eingekauft.' : 'Nichts eingetragen. Was übrig ist, plane ich bevorzugt ein, damit nichts schlecht wird.') + '</div><button class="btn" data-act="athome" style="margin-bottom:0">' + ic('basket') + 'Reste bearbeiten</button></div>' +
-    '<h2>Vorrat (muss ich nicht einkaufen)</h2><div class="card"><div class="meta" style="font-size:15px">' + S.pantry.length + ' Zutaten, z. B. ' + esc(S.pantry.slice(0, 5).map(id => ING[id] ? ING[id].name : id).join(', ')) + ' …</div><button class="btn" data-act="pantry" style="margin-bottom:0">' + ic('refrigerator') + 'Vorrat bearbeiten</button></div>';
   if (page === 'history') return '<div class="list" style="margin-top:12px">' + (S.history.length ? S.history.slice().reverse().slice(0, 60).map(x => { const r = rec(x.rid); return r ? '<div class="item" data-act="open" data-id="' + r.id + '"><div class="e">' + r.emoji + '</div><div class="grow"><div class="t">' + esc(r.name) + '</div><div class="meta">' + esc(dateLabel(x.date)) + '</div></div>' + stars(x.stars) + '</div>' : ''; }).join('') : '<div class="item muted">Noch nichts gekocht.</div>') + '</div>' +
     (S.hidden.length ? '<h2>Ausgeblendete Rezepte</h2><div class="list">' + S.hidden.map(id => { const r = RECIPES.find(x => x.id === id); return r ? '<div class="item"><div class="e">' + r.emoji + '</div><div class="grow t">' + esc(r.name) + '</div><button class="btn small" data-act="unhide" data-id="' + id + '">Zeigen</button></div>' : ''; }).join('') + '</div>' : '');
   if (page === 'sync') return syncCard() + '<h2>Gerät</h2><div class="card" style="padding-top:4px;padding-bottom:4px"><button class="btn danger" data-act="reset">' + ic('trash') + 'Alles auf diesem Gerät löschen</button></div><div class="note">' + (Sync.enabled() ? 'Die Daten im Repo bleiben erhalten und lassen sich danach wieder laden.' : 'Ohne Synchronisation sind die Daten danach endgültig weg.') + '</div>';
@@ -811,7 +838,7 @@ function renderMe() {
   const nav = keys => '<div class="list me-nav">' + keys.map(k => { const pg = ME_PAGES[k];
     return '<div class="item" data-act="mepage" data-v="' + k + '"><span class="me-tile" style="--c:' + pg[2] + '">' + ic(pg[1]) + '</span><div class="grow t">' + esc(pg[0]) + '</div><span class="me-val">' + esc(meValue(k)) + '</span><span class="chev">' + ic('chevRight') + '</span></div>'; }).join('') + '</div>';
   h += '<h2>Einstellungen</h2>' + nav(['food', 'cook', 'shop', 'pantry']) + nav(['history', 'sync']);
-  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v24 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v26 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 
@@ -1125,10 +1152,15 @@ document.addEventListener('click', e => {
     case 'extradel': e.stopPropagation(); S.shop.extra.splice(parseInt(el.dataset.i, 10), 1); save(); renderShop(); updateBadge(); break;
     case 'extraadd': { const inp = $('#extraIn'); if (inp.value.trim()) { const name = inp.value.trim(), cat = KK.guessCat(name, S.prefs.catMem); S.shop.extra.push({ id: Sync.newId(), name, cat, done: false }); save(); renderShop(); updateBadge();
       const c = CATS.find(x => x[0] === cat); toast(name + ' → ' + (c ? c[1] : 'Sonstiges')); const ni = $('#extraIn'); if (ni) ni.focus(); } break; }
-    case 'needit': S.shop.need = S.shop.need || {}; S.shop.need[id] = true; if (S.shop.ok) delete S.shop.ok[id]; save(); renderShop(); updateBadge(); toast('Auf die Liste gesetzt'); break;
+    case 'needit': S.shop.need = S.shop.need || {}; S.shop.need[id] = true; if (S.shop.ok) delete S.shop.ok[id]; save(); renderShop(); updateBadge(); toast(KK.ing(id).name.replace(/ \(.*\)/, '') + ' steht auf der Einkaufsliste'); break;
+    case 'needundo': if (S.shop.need) delete S.shop.need[id]; S.shop.ok = S.shop.ok || {}; S.shop.ok[id] = today(); delete S.shop.checked['n|' + id]; save(); renderShop(); updateBadge(); break;
+    case 'shopview': UI.shopView = v; render(); break;
+    case 'restdel': { const k = el.dataset.k; S.athome = S.athome.filter(x => x !== k); save(); renderShop(); toast(KK.ing(k).name.replace(/ \(.*\)/, '') + ' aufgebraucht'); break; }
     case 'pantryok': S.shop.ok = S.shop.ok || {}; S.shop.ok[id] = today(); save(); renderShop(); break;
     case 'shopdone': {
       const sl = KK.shoppingList(S); let n = 0;
+      /* Was im Vorrat gefehlt hat und jetzt gekauft ist, gilt wieder als da */
+      sl.groups.forEach(g => g.items.forEach(i => { if (i.checked && !i.extra && S.shop.need && S.shop.need[i.id]) { S.shop.ok = S.shop.ok || {}; S.shop.ok[i.id] = today(); } }));
       sl.groups.concat([{ items: sl.later }]).forEach(g => g.items.forEach(i => { if (i.checked && !i.extra) { S.shop.hide = S.shop.hide || {}; S.shop.hide[i.key] = true; if (S.shop.need) delete S.shop.need[i.id]; n++; } }));
       S.shop.extra = S.shop.extra.filter(x => { if (x.done) n++; return !x.done; });
       save(); renderShop(); updateBadge(); toast(n ? n + ' Einträge entfernt' : 'Nichts abgehakt'); break;
@@ -1183,7 +1215,7 @@ document.addEventListener('click', e => {
     case 'pantry': openPicker('Vorrat', S.pantry, sel => { S.pantry = sel; save(); render(); }, true); break;
     case 'pick': if (picker) { toggle(picker.sel, id); fillPicker(); } break;
     case 'pickdone': { const p = picker; if (p && p.back) { picker = null; p.onDone(p.sel); openMePage(p.back); break; } closeSheet(); if (p) p.onDone(p.sel); break; }
-    case 'mepage': openMePage(v); break;
+    case 'mepage': if (v === 'pantry') { closeSheetQuiet(); UI.tab = 'shop'; UI.shopView = 'pantry'; render(); break; } openMePage(v); break;
     case 'obdone': S.prefs.onboarded = true; prefsChanged(); closeSheet(); render(); break;
     case 'syncconnect': {
       const repo = ($('#syRepo').value || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, ''), tok = ($('#syTok').value || '').trim();

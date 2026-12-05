@@ -336,7 +336,9 @@ const KK = (() => {
         if (unit === 'l') { amount *= 1000; unit = 'ml'; }
         /* Frisches für spätere Tage erst kurz vorher kaufen */
         const homeish = st.pantry.indexOf(i.id) >= 0 || (st.athome || []).indexOf(i.id) >= 0;
-        const fd = freshDays(i.id), later = splitFresh && !homeish && inDays > fd;
+        /* schon früh gekauft (abgehakt) oder weggewischt: bleibt im „Später“-Eintrag, damit der Haken nicht verloren geht */
+        const lk = i.id + '|' + unit + '|L', early = !!((st.shop.checked || {})[lk] || hide[lk]);
+        const fd = freshDays(i.id), later = splitFresh && !homeish && (inDays > fd || (early && inDays >= 0));
         const key = i.id + '|' + unit + (later ? '|L' : '');
         const e = map[key] || (map[key] = { key, id: i.id, unit, amount: 0, recipes: [], later });
         e.amount += amount;
@@ -361,6 +363,15 @@ const KK = (() => {
         home.push(e);
       } else if (e.later) later.push(e);
       else { e.fromPantry = inPantry; need.push(e); }
+    });
+    /* Im Vorrat als „Fehlt“ markiert, aber für kein geplantes Gericht nötig: trotzdem auf die Liste */
+    const nd0 = st.shop.need || {}, ids = new Set(Object.keys(map).map(k => map[k].id));
+    Object.keys(nd0).forEach(id => {
+      if (!nd0[id] || ids.has(id)) return;
+      const key = 'n|' + id;
+      if (hide[key]) return;
+      need.push({ key, id, unit: '', amount: 0, recipes: [], text: '', name: ing(id).name, needOnly: true,
+        cat: (st.prefs && st.prefs.ingCat && st.prefs.ingCat[id]) || ing(id).cat, checked: !!st.shop.checked[key] });
     });
     /* selbst eingetragene Dinge in dieselben Abteilungen einsortieren */
     const extras = (st.shop.extra || []).map((x, i) => ({ extra: true, i, key: 'x:' + (x.id || i), name: x.name, text: '', recipes: [], checked: !!x.done,

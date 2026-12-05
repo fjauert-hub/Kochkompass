@@ -698,3 +698,12 @@ body.dragging-item .list[data-cat] { transition: box-shadow 0.2s, transform 0.2s
 .rv-line .ic { color: var(--green, #34c759); font-size: 17px; flex: none; }
 .rv-line b { color: var(--label); font-weight: 600; }
 .rv-best { border-top: 0.5px solid var(--sep); margin-top: 12px; }
+
+/* Einkauf: Liste | Vorrat */
+.shop-seg { margin: 2px 0 14px; }
+.seg-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: var(--tint); color: var(--on-tint); font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.check-banner { background: color-mix(in srgb, var(--tint) 12%, var(--bg2)); border-radius: var(--radius); margin: 12px 0 4px; cursor: pointer; }
+.check-banner .mi { color: var(--tint); font-size: 22px; display: inline-grid; place-items: center; width: 28px; }
+.check-banner .t { font-weight: 600; }
+.ok-mark { display: inline-flex; align-items: center; gap: 3px; color: var(--green, #34c759); font-size: 14px; font-weight: 600; margin-right: 4px; }
+.pantry-cat { font-size: 13px; font-weight: 600; color: var(--label2); margin: 14px 6px 6px; }

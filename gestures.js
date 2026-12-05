@@ -19,7 +19,7 @@
 
   /* ---------- Wischen nach links ---------- */
   let open = null;
-  const LABEL = { extradel: 'Löschen', shophide: 'Entfernen', dayrm: 'Entfernen' };
+  const LABEL = { extradel: 'Löschen', shophide: 'Entfernen', dayrm: 'Entfernen', restdel: 'Aufgebraucht' };
 
   function actsFor(row) {
     let b = row.querySelector(':scope > .swipe-act');
