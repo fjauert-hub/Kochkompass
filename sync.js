@@ -18,6 +18,9 @@ const Sync = (() => {
   }
   function setCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) { /* voll/privat */ } }
   const enabled = () => { const c = cfg(); return !!(c.repo && c.token); };
+  /* Welches Repo/welche Datei dieses Gerät schon einmal erfolgreich abgeglichen hat */
+  const linkKey = c => c.repo.trim().toLowerCase() + '|' + c.file;
+  (() => { const c0 = cfg(); if (c0.repo && c0.token && c0.linked === undefined) setCfg(Object.assign(c0, { linked: linkKey(c0) })); })();
   const fields = c => LWW.concat(c.taste ? TASTE : []);
 
   /* ---- Einkaufsliste: jeder Eintrag bekommt seinen eigenen Änderungszeitpunkt ----
@@ -173,8 +176,8 @@ const Sync = (() => {
   const b64enc = s => { const b = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(bin); };
   const b64dec = s => { const bin = atob(s.replace(/\s/g, '')); const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return new TextDecoder().decode(b); };
 
-  async function gh(c, method, body) {
-    const url = 'https://api.github.com/repos/' + c.repo.trim() + '/contents/' + c.file.split('/').map(encodeURIComponent).join('/');
+  async function gh(c, method, body, ref) {
+    const url = 'https://api.github.com/repos/' + c.repo.trim() + '/contents/' + c.file.split('/').map(encodeURIComponent).join('/') + (ref ? '?ref=' + encodeURIComponent(ref) : '');
     const res = await fetch(url, {
       method, cache: 'no-store',
       headers: Object.assign({ Authorization: 'Bearer ' + c.token.trim(), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body ? { 'Content-Type': 'application/json' } : {}),
@@ -201,23 +204,40 @@ const Sync = (() => {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* voll/privat */ }
   }
 
+  async function readFile(res) {
+    const j = await res.json();
+    let text = j.content ? b64dec(j.content) : '';
+    if (!text && j.download_url) text = await (await fetch(j.download_url, { cache: 'no-store' })).text();
+    let data;
+    try { data = JSON.parse(text); } catch (e) { throw new Error('Datei im Repo ist kein gültiges JSON'); }
+    if (!data || data.format !== 'kochkompass-sync') throw new Error('Datei im Repo ist keine Kochkompass-Sicherung');
+    return { data, sha: j.sha };
+  }
+
+  /* Hat dieses Gerät eigene Daten, die man nicht stillschweigend verwerfen sollte? */
+  const hasOwnData = () => (S.history || []).length > 0 || (S.custom || []).length > 0 || (S.favs || []).length > 0 || (S.plan || []).some(p => p.rid);
+
   async function run(attempt) {
     const c = cfg();
     const res = await gh(c, 'GET');
     let remote = null, sha = null;
-    if (res.status === 200) {
-      const j = await res.json();
-      sha = j.sha;
-      let text = j.content ? b64dec(j.content) : '';
-      if (!text && j.download_url) text = await (await fetch(j.download_url, { cache: 'no-store' })).text();
-      try { remote = JSON.parse(text); } catch (e) { throw new Error('Datei im Repo ist kein gültiges JSON'); }
-      if (!remote || remote.format !== 'kochkompass-sync') throw new Error('Datei im Repo ist keine Kochkompass-Sicherung');
-    } else if (res.status !== 404) {
-      throw new Error(explain(res));
-    }
+    if (res.status === 200) ({ data: remote, sha } = await readFile(res));
+    else if (res.status !== 404) throw new Error(explain(res));
+    const first = c.linked !== linkKey(c);
     if (!remote) LWW.concat(TASTE).forEach(f => { if (!S.mod[f]) S.mod[f] = Date.now(); });
     track();
     const L = localState();
+    /* Erstes Verbinden (z. B. nach Neuinstallation): die Daten im Repo haben Vorrang.
+       Sonst würden frisch angelegte Einstellungen dieses Geräts als „neuer“ gelten und alles überschreiben.
+       Bewertungen, Verlauf und eigene Rezepte werden ohnehin zusammengeführt. */
+    if (remote && first && attempt === 0) {
+      const when = remote.saved ? new Date(remote.saved).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'unbekannt';
+      const n = ((remote.fields || {}).history || []).length;
+      const adopt = !hasOwnData() || confirm('Im Repo liegen schon Kochkompass-Daten (Stand ' + when + ', ' + n + ' gekochte Gerichte).\n\nOK: Diese Daten übernehmen (empfohlen). Bewertungen und eigene Rezepte von diesem Gerät bleiben zusätzlich erhalten.\n\nAbbrechen: Die Einstellungen dieses Geräts behalten und ins Repo schreiben.');
+      if (adopt) { L.mod = {}; if ((remote.fields || {}).shop) L.shop = clone(remote.fields.shop); }
+      state.adopted = adopt;
+    }
+    if (first && attempt === 0) state.firstLink = true;
     const M = remote ? merge(L, remote, c) : Object.assign(clone(L), { tomb: L.tomb || {} });
     const changedLocal = JSON.stringify(payload(M, c).fields) !== JSON.stringify(payload(L, c).fields) || JSON.stringify(M.tomb) !== JSON.stringify(L.tomb || {});
     const out = payload(M, c);
@@ -231,6 +251,7 @@ const Sync = (() => {
       }
       if (!put.ok) throw new Error(explain(put));
     }
+    if (first) setCfg(Object.assign(cfg(), { linked: linkKey(c) }));
     return { changedLocal, pushed: !same };
   }
 
@@ -242,7 +263,9 @@ const Sync = (() => {
       const r = await run(0);
       state.last = Date.now();
       if (r.changedLocal && typeof afterSync === 'function') afterSync();
-      if (manual && typeof toast === 'function') toast(r.changedLocal ? 'Neue Daten geladen' : (r.pushed ? 'Gespeichert' : 'Alles aktuell'));
+      if (state.adopted && typeof toast === 'function') toast('Daten aus dem Repo übernommen');
+      else if (manual && typeof toast === 'function') toast(r.changedLocal ? 'Neue Daten geladen' : (r.pushed ? 'Gespeichert' : 'Alles aktuell'));
+      state.adopted = false; state.firstLink = false;
     } catch (e) {
       state.error = (e && e.message === 'Failed to fetch') ? 'Keine Verbindung' : (e && e.message) || 'Unbekannter Fehler';
       if (manual && typeof toast === 'function') toast('Sync fehlgeschlagen: ' + state.error);
@@ -267,7 +290,45 @@ const Sync = (() => {
     return { private: !!j.private };
   }
 
+  /* ---- Frühere Stände (jeder Sync ist ein Commit im Repo) ---- */
+  async function backups() {
+    const c = cfg();
+    const url = 'https://api.github.com/repos/' + c.repo.trim() + '/commits?per_page=100&path=' + encodeURIComponent(c.file);
+    const res = await fetch(url, { cache: 'no-store', headers: { Authorization: 'Bearer ' + c.token.trim(), Accept: 'application/vnd.github+json' } });
+    if (!res.ok) throw new Error(explain(res));
+    const list = (await res.json()).map(x => ({ sha: x.sha, date: x.commit.committer.date }));
+    /* pro Tag den letzten Stand, dazu die letzten Stände von heute einzeln */
+    const today = new Date().toDateString(), out = [], days = {};
+    list.forEach(x => {
+      const d = new Date(x.date).toDateString();
+      if (d === today) { if (out.filter(y => new Date(y.date).toDateString() === today).length < 8) out.push(x); }
+      else if (!days[d]) { days[d] = 1; out.push(x); }
+    });
+    return out;
+  }
+  async function loadAt(sha) {
+    const res = await gh(cfg(), 'GET', null, sha);
+    if (res.status !== 200) throw new Error(explain(res));
+    return (await readFile(res)).data;
+  }
+  /* Stand übernehmen: Einstellungen, Plan, Vorrat usw. aus der Sicherung; Bewertungen und eigene Rezepte werden ergänzt */
+  async function restore(sha) {
+    const b = await loadAt(sha), c = Object.assign(cfg(), { taste: true });
+    track();
+    const L = localState(), t = Date.now();
+    const R = { fields: b.fields || {}, mod: {}, tomb: b.tomb || {} };
+    LWW.concat(TASTE).forEach(f => { R.mod[f] = t + 1; });
+    const M = merge(Object.assign({}, L, { mod: {} }), R, c);
+    if ((b.fields || {}).shop) M.shop = clone(b.fields.shop);
+    LWW.concat(TASTE).forEach(f => { M.mod[f] = t + 1; });
+    applyMerged(M);
+    if (S.shop) { S.shop.reset = t; S.shop.ts = {}; }
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* voll/privat */ }
+    await now(false);
+    return b;
+  }
+
   function ui() { if (typeof syncUi === 'function') syncUi(); }
 
-  return { cfg, setCfg, enabled, state, now, schedule, onSave, snapshot, test, fixShop, newId, mergeShop };
+  return { cfg, setCfg, enabled, state, now, schedule, onSave, snapshot, test, fixShop, newId, mergeShop, backups, loadAt, restore };
 })();

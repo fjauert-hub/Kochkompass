@@ -219,6 +219,9 @@ const KK = (() => {
     const taken = d => out.some(p => p.date === d) || out.some(p => p.days === 2 && isoDay(Date.parse(p.date + 'T12:00:00') + DAY) === d);
     let batches = out.filter(p => (p.days === 2 || p.left) && p.date >= startDate).length;
     const maxBatch = Math.max(1, Math.floor(count / 3.5));
+    /* Reste & Angebrochenes zuerst verbrauchen: frühe Tage bevorzugen, jede Zutat nur einmal einplanen */
+    const leftovers = new Set(st.athome || []);
+    out.forEach(p => { const r0 = byId(st, p.rid); if (r0 && p.date >= startDate) r0.ing.forEach(i => leftovers.delete(i.id)); });
     for (let k = 0; k < count; k++) {
       const date = dayOf(k);
       if (taken(date)) continue;
@@ -259,6 +262,11 @@ const KK = (() => {
         s += Math.min(0.24, 0.08 * sh);
         if (wantBatch && batchable(r)) s += 0.3;
         if (!weekday && r.minutes >= 40) s += 0.08;   /* am Wochenende darf es aufwendiger sein */
+        if (leftovers.size) {
+          const key = r.ing.filter(i => BASICS.indexOf(i.id) < 0);
+          const have = key.filter(i => leftovers.has(i.id)).length;
+          if (have) s += (k <= 2 ? 0.7 : 0.35) * Math.min(1, have / 2);
+        }
         return { r, s };
       }).sort((a, b) => b.s - a.s).slice(0, 6);
       // gewichtete Zufallsauswahl unter den Besten
@@ -269,6 +277,7 @@ const KK = (() => {
       out.push(two ? { date, rid: pick.r.id, done: false, days: 2 } : { date, rid: pick.r.id, done: false });
       if (two) batches++;
       used.add(pick.r.id);
+      pick.r.ing.forEach(i => leftovers.delete(i.id));
     }
     return out.sort((a, b) => a.date.localeCompare(b.date));
   }
@@ -297,35 +306,61 @@ const KK = (() => {
     return fmtNum(a) + ' ' + u;
   }
 
+  /* ---- Frische: Tage, die eine Zutat nach dem Einkauf gut bleibt ---- */
+  const FRESH = { hackfleisch: 1, geschnetzeltes: 1, lachs: 1, kabeljau: 1, garnelen: 1, hähnchen: 2, hähnchenschenkel: 2, gulasch: 2, schweineschnitzel: 2,
+    schweinefilet: 2, rindersteak: 3, bratwurst: 3, rucola: 2, beeren: 2, petersilie: 3, basilikum: 3, koriander: 3, schnittlauch: 3, minze: 3, dill: 3,
+    salat: 3, spinat: 3, champignons: 3, avocado: 3, pak_choi: 3, spargel: 3, frühlingszwiebeln: 4, radieschen: 4, banane: 4, mango: 4, rhabarber: 4,
+    milch: 5, mozzarella: 5, ricotta: 5, mascarpone: 5, tomaten: 5, cherrytomaten: 5, gurke: 5, zucchini: 6, paprika: 6, aubergine: 5, brokkoli: 5,
+    blumenkohl: 5, fenchel: 5, thymian: 5, salbei: 5, rosenkohl: 6, sahne: 7, joghurt: 7, lauch: 7, kohlrabi: 7, quark: 7, schmand: 7, halloumi: 10 };
+  const LONG = ['zwiebel', 'knoblauch', 'kartoffeln', 'möhren', 'kürbis', 'süßkartoffeln', 'zitrone', 'limette', 'ingwer', 'rotkohl', 'weißkohl', 'rote_bete', 'apfel', 'orange', 'sellerie'];
+  function freshDays(id) {
+    if (FRESH[id]) return FRESH[id];
+    if (LONG.indexOf(id) >= 0) return 99;
+    const c = ing(id).cat;
+    return c === 'fleisch' ? 2 : c === 'obst' ? 6 : c === 'kuehl' ? 10 : 99;
+  }
+
   /* ---- Einkaufsliste ---- */
   function shoppingList(st) {
     const pending = st.plan.filter(p => !p.done && !p.shopped), hide = st.shop.hide || {};
-    const map = {};
+    const map = {}, today = isoDay(Date.now()), splitFresh = !st.prefs || st.prefs.freshLater !== false;
     pending.forEach(p => {
       const r = byId(st, p.rid);
       if (!r) return;
-      const k = (p.portions || st.prefs.portions) * (p.days === 2 ? 2 : 1) / r.servings;
+      /* Gäste essen nur am Kochtag mit, die Reste am Folgetag sind die normale Menge */
+      const k = ((p.portions || st.prefs.portions) + (p.days === 2 ? st.prefs.portions : 0)) / r.servings;
+      const inDays = daysBetween(today, p.date);
       r.ing.forEach(i => {
         let amount = i.amount * k, unit = i.unit;
         if (unit === 'kg') { amount *= 1000; unit = 'g'; }
         if (unit === 'l') { amount *= 1000; unit = 'ml'; }
-        const key = i.id + '|' + unit;
-        const e = map[key] || (map[key] = { key, id: i.id, unit, amount: 0, recipes: [] });
+        /* Frisches für spätere Tage erst kurz vorher kaufen */
+        const homeish = st.pantry.indexOf(i.id) >= 0 || (st.athome || []).indexOf(i.id) >= 0;
+        const fd = freshDays(i.id), later = splitFresh && !homeish && inDays > fd;
+        const key = i.id + '|' + unit + (later ? '|L' : '');
+        const e = map[key] || (map[key] = { key, id: i.id, unit, amount: 0, recipes: [], later });
         e.amount += amount;
         if (e.recipes.indexOf(r.name) < 0) e.recipes.push(r.name);
+        if (later) {
+          const buy = isoDay(Date.parse(p.date + 'T12:00:00') - fd * DAY);
+          if (!e.buyFrom || buy < e.buyFrom) { e.buyFrom = buy; e.forDate = p.date; e.fresh = fd; }
+        }
       });
     });
-    const need = [], home = [];
+    const need = [], home = [], later = [];
     Object.keys(map).forEach(k => {
       const e = map[k];
       e.name = ing(e.id).name; e.cat = (st.prefs && st.prefs.ingCat && st.prefs.ingCat[e.id]) || ing(e.id).cat; e.text = fmtAmount(e.amount, e.unit, true);
       e.checked = !!st.shop.checked[k];
       if (hide[k]) return;
-      const inPantry = st.pantry.indexOf(e.id) >= 0, nd = st.shop.need || {}, okd = st.shop.ok || {};
+      const rest = (st.athome || []).indexOf(e.id) >= 0;
+      const inPantry = st.pantry.indexOf(e.id) >= 0 || rest, nd = st.shop.need || {}, okd = st.shop.ok || {};
+      if (rest) e.rest = true;
       if (inPantry && !nd[e.id]) {
         e.confirmed = !!okd[e.id] && daysBetween(okd[e.id], isoDay(Date.now())) < 14;
         home.push(e);
-      } else { e.fromPantry = inPantry; need.push(e); }
+      } else if (e.later) later.push(e);
+      else { e.fromPantry = inPantry; need.push(e); }
     });
     /* selbst eingetragene Dinge in dieselben Abteilungen einsortieren */
     const extras = (st.shop.extra || []).map((x, i) => ({ extra: true, i, key: 'x:' + (x.id || i), name: x.name, text: '', recipes: [], checked: !!x.done,
@@ -334,7 +369,8 @@ const KK = (() => {
     const groups = CATS.map(c => ({ cat: c[0], name: c[1], items: need.filter(e => e.cat === c[0]).sort((a, b) => a.name.localeCompare(b.name, 'de'))
       .concat(extras.filter(e => e.cat === c[0])) }))
       .filter(g => g.items.length);
-    return { groups, home: home.sort((a, b) => a.name.localeCompare(b.name, 'de')), extra: st.shop.extra, count: need.length, order };
+    return { groups, home: home.sort((a, b) => a.name.localeCompare(b.name, 'de')), extra: st.shop.extra, count: need.length, order,
+      later: later.sort((a, b) => a.buyFrom.localeCompare(b.buyFrom) || a.name.localeCompare(b.name, 'de')) };
   }
 
   /* ---- Abteilung für selbst eingetragene Dinge erraten ---- */
@@ -381,5 +417,5 @@ const KK = (() => {
   }
 
   return { defaults, all, byId, ing, features, proteinOf, excluded, learn, applyPriors, taste, matchPercent, score, suggest, candidates,
-    genPlan, batchable, perishable, mainGroups, shoppingList, guessCat, fmtAmount, fmtNum, profile, isoDay, daysBetween, lastCooked, cap, MEALS, TAG_LABEL, PROTEINS };
+    genPlan, batchable, perishable, freshDays, mainGroups, shoppingList, guessCat, fmtAmount, fmtNum, profile, isoDay, daysBetween, lastCooked, cap, MEALS, TAG_LABEL, PROTEINS };
 })();

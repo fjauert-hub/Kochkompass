@@ -651,3 +651,19 @@ body.dragging-item .list[data-cat] { transition: box-shadow 0.2s, transform 0.2s
 /* Hinweis mit „Rückgängig“ */
 #toast .toast-act { margin-left: 12px; color: var(--tint); font-weight: 600; font-size: 15px; padding: 2px 0 2px 12px; border-left: 0.5px solid var(--sep); }
 #toast .toast-act:active { opacity: 0.4; }
+
+/* Gäste-Tage */
+.ppl-card { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 16px 0 12px; text-align: center; }
+.stepper.big { height: 48px; border-radius: 999px; }
+.stepper.big button { width: 64px; height: 48px; font-size: 22px; border-radius: 999px; }
+.stepper.big b { min-width: 56px; font: 600 28px/1 var(--font-display); }
+/* Später frisch kaufen */
+.later-list .item:not(.done) .t { color: var(--label); }
+.later-list .item .meta { color: var(--label2); }
+/* Kochmodus: Reste */
+.cook-rest { margin-top: 26px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.cook-rest .meta { font-size: 15px; }
+.meta .linkbtn { color: var(--tint); font-weight: 500; font-size: inherit; padding: 0; }
+#cook .cook-rest .meta { text-transform: none; letter-spacing: -0.01em; font-weight: 400; color: var(--label2); font-size: 15px; }
+#cook .cook-rest .chip.on { background: var(--tint); color: var(--on-tint); }
+#cook .cook-rest .chip .ic { margin-right: 2px; }

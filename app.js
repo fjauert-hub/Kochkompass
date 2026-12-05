@@ -201,6 +201,8 @@ function renderPlan() {
   const shared = Object.keys(cnt).filter(id => cnt[id] >= 2).map(id => KK.ing(id).name.replace(/ \(.*\)/, ''));
   const notes = [];
   if (shared.length) notes.push(ic('sparkles') + '<span><b>Weniger Reste:</b> ' + esc(shared.slice(0, 3).join(', ')) + (shared.length > 3 ? ' u. a.' : '') + ' ' + (shared.length === 1 ? 'wird' : 'werden') + ' für mehrere Gerichte genutzt.</span>');
+  const restUsed = S.athome.filter(id => cookDays.some(x => x.r.ing.some(i => i.id === id)));
+  if (restUsed.length) notes.push(ic('basket') + '<span><b>Reste verwertet:</b> ' + esc(restUsed.slice(0, 3).map(id => KK.ing(id).name.replace(/ \(.*\)/, '')).join(', ')) + (restUsed.length > 3 ? ' u. a.' : '') + ' – wird nicht neu eingekauft.</span>');
   if (cookDays.length) notes.push(ic('cart') + '<span>' + cookDays.length + (cookDays.length === 1 ? ' Gericht' : ' Gerichte') + ' auf der Einkaufsliste. <a href="#" data-act="gotoshop" style="font-weight:600">Zur Liste</a></span>');
   if (notes.length) h += '<div class="pnotes">' + notes.map(x => '<div>' + x + '</div>').join('') + '</div>';
 
@@ -211,7 +213,7 @@ function renderPlan() {
     let mid, acts;
     if (x.type === 'dish') {
       mid = '<div class="grow" data-act="open" data-id="' + x.r.id + '"><div class="t">' + x.r.emoji + ' ' + esc(x.r.name) + '</div><div class="meta">' + ic('clock') + ' ' + x.r.minutes + ' Min. · ' + esc(KK.cap(x.r.cuisine)) +
-        (x.p.days === 2 ? ' · <span class="tag2">' + ic('undo') + 'für 2 Tage</span>' : '') + (x.p.locked && !done ? ' · <span class="lockmark" aria-label="Festgehalten">' + ic('lock') + '</span>' : '') + (done ? ' · gekocht' : '') + '</div></div>';
+        (x.p.days === 2 ? ' · <span class="tag2">' + ic('undo') + 'für 2 Tage</span>' : '') + (x.p.portions && x.p.portions !== S.prefs.portions ? ' · <span class="tag2">' + ic('people') + x.p.portions + ' Pers.</span>' : '') + (x.p.locked && !done ? ' · <span class="lockmark" aria-label="Festgehalten">' + ic('lock') + '</span>' : '') + (done ? ' · gekocht' : '') + '</div></div>';
       acts = done ? '<button class="ibtn" data-act="rate" data-id="' + x.r.id + '" aria-label="Bewerten">' + ic('star') + '</button>'
         : '<button class="ibtn" data-act="swap" data-date="' + x.d + '" aria-label="Anderes Gericht">' + ic('dice') + '</button><button class="ibtn neutral" data-act="daymenu" data-date="' + x.d + '" aria-label="Mehr">' + ic('more') + '</button>';
     } else if (x.type === 'left' && !x.r) {
@@ -277,7 +279,7 @@ function swapDay(date) {
   const others = S.plan.filter(p => p !== old);
   if (old) S.snooze[old.rid] = today();
   S.plan = KK.genPlan(S, 1, date, others, { batch: false });
-  if (old) { delete S.snooze[old.rid]; const nu = S.plan.find(p => p.date === date && p.rid); if (nu && old.days === 2 && KK.batchable(rec(nu.rid))) nu.days = 2; }
+  if (old) { delete S.snooze[old.rid]; const nu = S.plan.find(p => p.date === date && p.rid); if (nu && old.days === 2 && KK.batchable(rec(nu.rid))) nu.days = 2; if (nu && old.portions) nu.portions = old.portions; }
   planChanged();
 }
 
@@ -321,6 +323,7 @@ function openDayMenu(date) {
       menuItem('daypick', 'search', 'Gericht selbst auswählen', dd) +
       (x.p.days === 2 ? menuItem('daydays', 'undo', 'Nur für 1 Tag kochen', dd + ' data-v="1"')
         : menuItem('daydays', 'undo', 'Für 2 Tage kochen' + (nextType === 'empty' ? '' : '<span class="meta" style="display:block">ersetzt, was ' + esc(wdShort(addDays(date, 1))) + ' geplant ist</span>'), dd + ' data-v="2"')) +
+      menuItem('dayppl', 'people', 'Personen: ' + (x.p.portions || S.prefs.portions) + (x.p.portions && x.p.portions !== S.prefs.portions ? '' : ' (Standard)') + '<span class="meta" style="display:block">Gäste? Mengen und Einkauf passen sich an</span>', dd) +
       menuItem('lock', x.p.locked ? 'lockOpen' : 'lock', x.p.locked ? 'Nicht mehr festhalten' : 'Festhalten (bleibt beim Neu-Würfeln)', dd) +
       menuItem('daymove', 'swap', 'Mit anderem Tag tauschen', dd) +
       menuItem('dayfree', 'moon', 'Kein Kochen an diesem Tag', dd) +
@@ -349,6 +352,16 @@ function openDayMenu(date) {
   }
   openSheet(CLOSE + '<div class="stitle">' + esc(dateLong(date)) + '</div><div class="meta" style="font-size:15px">' + sub + '</div><div class="list" style="margin-top:16px">' + items + '</div>');
 }
+function openPeople(date) {
+  const p = S.plan.find(x => x.date === date && x.rid && !x.done);
+  if (!p) return;
+  const n = p.portions || S.prefs.portions, r = rec(p.rid);
+  openSheet(CLOSE + '<div class="stitle">Wie viele essen mit?</div><div class="meta" style="font-size:15px">' + esc(dateLong(date)) + ' · ' + r.emoji + ' ' + esc(r.name) + '</div>' +
+    '<div class="card ppl-card"><span class="stepper big"><button data-act="pplset" data-date="' + date + '" data-v="' + (n - 1) + '" aria-label="Weniger">' + ic('minus') + '</button><b>' + n + '</b><button data-act="pplset" data-date="' + date + '" data-v="' + (n + 1) + '" aria-label="Mehr">' + ic('plus') + '</button></span>' +
+    '<div class="meta">' + (n === S.prefs.portions ? 'Wie sonst auch' : 'Sonst ' + S.prefs.portions + ', die Einkaufsliste rechnet mit ' + n) + (p.days === 2 ? ' · plus ' + S.prefs.portions + ' für die Reste am nächsten Tag' : '') + '</div></div>' +
+    '<div class="chips" style="justify-content:center">' + [2, 4, 6, 8].map(k => '<button class="chip' + (k === n ? ' on' : '') + '" data-act="pplset" data-date="' + date + '" data-v="' + k + '">' + k + ' Personen</button>').join('') + '</div>' +
+    '<button class="btn primary" data-act="close" style="margin-top:18px">Fertig</button>');
+}
 function openMoveMenu(date) {
   const n = Math.max(planDays(), 7), t = today();
   const opts = Array.from({ length: n }, (_, i) => addDays(t, i)).filter(d => d !== date).map(d => {
@@ -368,6 +381,7 @@ function openDayPick(date) {
 function shopText(sl) {
   let t = 'Einkaufsliste\n';
   sl.groups.forEach(g => { t += '\n' + g.name + '\n'; g.items.forEach(i => { t += '☐ ' + (i.text ? i.text + ' ' : '') + i.name + '\n'; }); });
+  if (sl.later.length) { t += '\nSpäter frisch kaufen\n'; sl.later.forEach(i => { t += '☐ ' + i.text + ' ' + i.name + ' (ab ' + wdShort(i.buyFrom) + ')\n'; }); }
   return t;
 }
 
@@ -382,7 +396,7 @@ function renderShop() {
   if (chk.length) {
     h += '<h2>Erst Vorrat prüfen</h2><div class="meta" style="margin:-4px 4px 8px">Sollte zu Hause sein. Kurz nachschauen: „Fehlt“ setzt es auf die Liste.</div><div class="list">';
     chk.forEach(i => {
-      h += '<div class="item"><div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + esc(i.text + ' · ' + i.recipes.join(', ')) + '</div></div>' +
+      h += '<div class="item"><div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + (i.rest ? '<span class="tag2">Rest da</span> · ' : '') + esc(i.text + ' · ' + i.recipes.join(', ')) + '</div></div>' +
         '<button class="btn small" data-act="pantryok" data-id="' + i.id + '">Da</button>' +
         '<button class="btn small danger" data-act="needit" data-id="' + i.id + '">Fehlt</button></div>';
     });
@@ -404,6 +418,15 @@ function renderShop() {
     h += '</div>';
   });
   if (sl.groups.length && !localStorage.getItem('kk.gesturesSeen')) h += '<div class="hint" style="margin-bottom:14px">Tipp: Eintrag gedrückt halten und in eine andere Abteilung ziehen. Nach links wischen zum Entfernen.</div>';
+  if (sl.later.length) {
+    h += '<h2>' + ic('leaf') + 'Später frisch kaufen</h2><div class="meta" style="margin:-4px 4px 8px;line-height:1.35">Hält sich nicht bis zum Kochtag. Rutscht automatisch auf die Liste, wenn es Zeit ist. <button class="linkbtn" data-act="freshoff">Doch alles jetzt kaufen</button></div><div class="list later-list">';
+    sl.later.forEach(i => {
+      const from = KK.daysBetween(today(), i.buyFrom) <= 0 ? 'heute' : KK.daysBetween(today(), i.buyFrom) === 1 ? 'morgen' : wdShort(i.buyFrom);
+      h += '<div class="item ' + (i.checked ? 'done' : '') + '" data-act="shopcheck" data-k="' + esc(i.key) + '" data-id="' + i.id + '" data-swipe="shophide"><div class="check">' + (i.checked ? ic('check') : '') + '</div>' +
+        '<div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">Ab ' + esc(from) + ' kaufen · für ' + esc(wdShort(i.forDate)) + ', ' + esc(i.recipes.join(', ')) + '</div></div><div class="amt">' + esc(i.text) + '</div></div>';
+    });
+    h += '</div>';
+  }
   if (okd.length) {
     h += '<h2>Vorrat geprüft</h2><div class="list">';
     okd.forEach(i => {
@@ -418,6 +441,7 @@ function renderShop() {
 function pruneShop() {
   const sl = KK.shoppingList(Object.assign({}, S, { shop: Object.assign({}, S.shop, { hide: {} }) })), live = {};
   sl.groups.forEach(g => g.items.forEach(i => { live[i.key] = 1; }));
+  sl.later.forEach(i => { live[i.key] = 1; });
   ['hide', 'checked'].forEach(f => { Object.keys(S.shop[f] || {}).forEach(k => { if (!live[k]) delete S.shop[f][k]; }); });
 }
 
@@ -515,13 +539,22 @@ function rate(rid, n) {
   updateBadge(); render();
 }
 
+/* Nach dem Kochen: verbrauchte Reste austragen, neu Übriggebliebenes eintragen */
+function applyRest() {
+  if (!cook) return;
+  const r = rec(cook.rid);
+  if (!r) return;
+  const used = r.ing.map(i => i.id), add = Object.keys(cook.rest).filter(id => cook.rest[id]);
+  S.athome = S.athome.filter(id => used.indexOf(id) < 0).concat(add);
+  save();
+  if (add.length) toast('Gemerkt: ' + add.map(id => KK.ing(id).name.replace(/ \(.*\)/, '')).join(', ') + ' übrig');
+}
 /* ---------- Kochmodus ---------- */
 let cook = null, wake = null, cookTick = null, audioCtx = null;
 function openCook(rid) {
-  cook = { rid, i: -1, timers: [], checked: {}, big: false, tid: 0 };
-  UI.portions = S.prefs.portions;
-  const pe = S.plan.find(p => p.rid === rid && !p.done && p.days === 2);
-  if (pe) UI.portions = S.prefs.portions * 2;
+  cook = { rid, i: -1, timers: [], checked: {}, big: false, tid: 0, rest: {} };
+  const pe = S.plan.find(p => p.rid === rid && !p.done);
+  UI.portions = ((pe && pe.portions) || S.prefs.portions) + (pe && pe.days === 2 ? S.prefs.portions : 0);
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { wake = l; }).catch(() => {}); } catch (e) { /* ohne Display-Wachhalten */ }
   cookTick = setInterval(tickTimers, 1000);
   closeSheetQuiet(); renderCook();
@@ -594,7 +627,10 @@ function renderCook() {
       (ings.length ? '<div class="chips" style="margin-top:14px">' + ings.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div>' : '') +
       (times.length ? '<div class="timer-btns">' + times.map((t, j) => '<button class="btn small primary" data-act="timer" data-j="' + j + '">' + ic('timer') + 'Timer ' + esc(t.label) + '</button>').join('') + '</div>' : '') + '</div>';
   } else {
-    body = '<div class="step" style="text-align:center;align-items:center"><div class="cook-emoji" style="font-size:72px">' + r.emoji + '</div><div class="stitle">Guten Appetit!</div><div style="font:400 17px var(--font);color:var(--label2)">Sag mir danach, wie es geschmeckt hat.</div></div>';
+    const rest = KK.perishable(r).filter((id, j, a) => a.indexOf(id) === j);
+    body = '<div class="step" style="text-align:center;align-items:center"><div class="cook-emoji" style="font-size:72px">' + r.emoji + '</div><div class="stitle">Guten Appetit!</div><div style="font:400 17px var(--font);color:var(--label2)">Sag mir danach, wie es geschmeckt hat.</div>' +
+      (rest.length ? '<div class="cook-rest"><div class="meta">Ist etwas übrig geblieben? Dann plane ich es als Nächstes ein.</div><div class="chips" style="justify-content:center">' +
+        rest.map(id => '<button class="chip' + (cook.rest[id] ? ' on' : '') + '" data-act="crest" data-id="' + id + '">' + (cook.rest[id] ? ic('check') : '') + esc(KK.ing(id).name.replace(/ \(.*\)/, '')) + '</button>').join('') + '</div></div>' : '') + '</div>';
   }
   const pct = Math.round((cook.i + 1) / (n + 1) * 100);
   const dots = '<div class="cprog"><i style="width:' + pct + '%"></i></div>';
@@ -639,7 +675,8 @@ function prefsHtml() {
     '<h2>Portionen</h2><div class="card plan-head"><span class="grow">Standard-Portionen</span><span class="stepper"><button data-act="pport" data-d="-1" aria-label="Weniger">' + ic('minus') + '</button><b>' + p.portions + '</b><button data-act="pport" data-d="1" aria-label="Mehr">' + ic('plus') + '</button></span></div>' +
     '<h2>Saison</h2><div class="card"><label class="optrow" style="margin-top:0"><span class="grow">Saisonal kochen<span class="meta" style="display:block;margin-top:2px">' +
     (p.season !== false ? 'Saisongerichte nur zur passenden Zeit, Saisongemüse wird bevorzugt.' : 'Alle Gerichte das ganze Jahr, Saison spielt keine Rolle.') +
-    '</span></span><input type="checkbox" data-act="pseason"' + (p.season !== false ? ' checked' : '') + '></label></div>';
+    '</span></span><input type="checkbox" data-act="pseason"' + (p.season !== false ? ' checked' : '') + '></label>' +
+    '<label class="optrow"><span class="grow">Frisches erst kurz vorher kaufen<span class="meta" style="display:block;margin-top:2px">Fisch, Fleisch, Kräuter & Co. für spätere Tage stehen unter „Später frisch kaufen“.</span></span><input type="checkbox" data-act="pfresh"' + (p.freshLater !== false ? ' checked' : '') + '></label></div>';
   return h;
 }
 
@@ -667,12 +704,13 @@ function renderMe() {
   h += pr.likes.length ? rows(pr.likes, true) : '<div class="card muted" style="font-size:15px">Noch zu wenig Daten. Gib bei den Vorschlägen Daumen hoch oder runter und bewerte gekochte Gerichte, dann zeige ich hier, was du magst.</div>';
   if (pr.dislikes.length) h += '<h2>Eher nicht dein Fall</h2>' + rows(pr.dislikes, false);
   h += prefsHtml();
+  h += '<h2>Reste & Angebrochenes</h2><div class="card"><div class="meta" style="font-size:15px">' + (S.athome.length ? esc(S.athome.map(id => KK.ing(id).name.replace(/ \(.*\)/, '')).join(', ')) + '. Wird zuerst verplant und nicht neu eingekauft.' : 'Nichts eingetragen. Was übrig ist, plane ich bevorzugt ein, damit nichts schlecht wird.') + '</div><button class="btn" data-act="athome" style="margin-bottom:0">' + ic('basket') + 'Reste bearbeiten</button></div>';
   h += '<h2>Vorrat (muss ich nicht einkaufen)</h2><div class="card"><div class="meta" style="font-size:15px">' + S.pantry.length + ' Zutaten, z. B. ' + esc(S.pantry.slice(0, 5).map(id => ING[id] ? ING[id].name : id).join(', ')) + ' …</div><button class="btn" data-act="pantry" style="margin-bottom:0">' + ic('refrigerator') + 'Vorrat bearbeiten</button></div>';
   h += '<h2>Verlauf</h2><div class="list">' + (S.history.length ? S.history.slice().reverse().slice(0, 15).map(x => { const r = rec(x.rid); return r ? '<div class="item" data-act="open" data-id="' + r.id + '"><div class="e">' + r.emoji + '</div><div class="grow"><div class="t">' + esc(r.name) + '</div><div class="meta">' + esc(dateLabel(x.date)) + '</div></div><span class="starrow" aria-label="' + x.stars + ' Sterne">' + ic('starFill').repeat(x.stars) + '</span></div>' : ''; }).join('') : '<div class="item muted">Noch nichts gekocht.</div>') + '</div>';
   h += (S.hidden.length ? '<h2>Ausgeblendete Rezepte</h2><div class="list">' + S.hidden.map(id => { const r = RECIPES.find(x => x.id === id); return r ? '<div class="item"><div class="e">' + r.emoji + '</div><div class="grow t">' + esc(r.name) + '</div><button class="btn small" data-act="unhide" data-id="' + id + '">Zeigen</button></div>' : ''; }).join('') + '</div>' : '') +
     syncCard() + '<h2>Daten</h2><div class="card" style="padding-top:4px;padding-bottom:4px"><button class="btn" data-act="recexport">' + ic('download') + 'Nur Rezepte exportieren</button><label class="btn">' + ic('upload') + 'Rezepte importieren<input type="file" id="impRec" accept="application/json" hidden></label><button class="btn" data-act="export">' + ic('download') + 'Sicherung speichern</button><label class="btn">' + ic('upload') + 'Sicherung laden<input type="file" id="impFile" accept="application/json" hidden></label>' +
     '<button class="btn danger" data-act="reset">' + ic('trash') + 'Alles zurücksetzen</button></div><div class="note">Alle Daten bleiben auf diesem Gerät.</div>';
-  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v19 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v22 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 
@@ -793,9 +831,35 @@ function syncCard() {
     h += '<div class="row"><div class="grow"><b>Verbunden</b><div class="meta">' + esc(c.repo) + '</div><div class="meta" id="syStatus"></div></div></div>' +
       '<button class="btn primary" data-act="syncnow">' + ic('sync') + 'Jetzt synchronisieren</button>' +
       '<label class="optrow" style="margin:6px 0 4px"><span class="grow">Geschmacksprofil, Bewertungen und Vorlieben mitsynchronisieren</span><input type="checkbox" id="syTaste" data-act="synctaste"' + (c.taste ? ' checked' : '') + '></label>' +
+      '<button class="btn" data-act="syncbackups">' + ic('undo') + 'Früheren Stand wiederherstellen</button>' +
       '<button class="btn danger" data-act="syncoff">Verbindung trennen</button>';
   }
   return h + '</div>';
+}
+/* Frühere Stände aus dem Repo-Verlauf */
+const stamp = iso => new Date(iso).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function openBackups() {
+  openSheet(CLOSE + '<div class="stitle">Früherer Stand</div><div class="meta" style="font-size:15px">Jeder Sync wird im Repo gespeichert. Wähle einen Stand, um ihn anzusehen.</div><div id="bkList" style="margin-top:16px"><div class="empty"><div class="spinner"></div>Lade Verlauf …</div></div>');
+  Sync.backups().then(list => {
+    const el = $('#bkList'); if (!el) return;
+    el.innerHTML = list.length ? '<div class="list">' + list.map((x, i) => '<div class="item" data-act="syncpick" data-v="' + x.sha + '"><div class="grow"><div class="t">' + esc(stamp(x.date)) + '</div><div class="meta">' + (i === 0 ? 'Aktueller Stand' : esc(ago(Date.parse(x.date)))) + '</div></div><span class="chev">' + ic('chevRight') + '</span></div>').join('') + '</div>'
+      : '<div class="empty">Noch keine Sicherungen im Repo.</div>';
+  }).catch(err => { const el = $('#bkList'); if (el) el.innerHTML = '<div class="empty">' + esc((err && err.message) || 'Fehler') + '</div>'; });
+}
+function openBackup(sha) {
+  setSheet(CLOSE + '<div class="stitle">Stand ansehen</div><div id="bkOne" style="margin-top:12px"><div class="empty"><div class="spinner"></div>Lade …</div></div>');
+  Sync.loadAt(sha).then(b => {
+    const f = b.fields || {}, el = $('#bkOne'); if (!el) return;
+    const p = f.prefs || {}, plan = (f.plan || []).filter(x => x.rid && rec(x.rid));
+    const row = (k, v) => '<div class="item"><div class="grow t">' + k + '</div><div class="meta">' + v + '</div></div>';
+    el.innerHTML = '<div class="meta" style="font-size:15px;margin-bottom:12px">Gespeichert ' + esc(b.saved ? stamp(new Date(b.saved).toISOString()) : 'unbekannt') + '</div><div class="list">' +
+      row('Gekochte Gerichte', (f.history || []).length) + row('Daumen hoch/runter', (f.thumbs || []).length) + row('Favoriten', (f.favs || []).length) +
+      row('Lieblingszutaten', (p.likeIng || []).length) + row('Mag ich nicht', (p.dislikes || []).length) + row('Gerichte im Plan', plan.length) +
+      row('Eigene Rezepte', (f.custom || []).length) + row('Vorrat', (f.pantry || []).length) + '</div>' +
+      '<div class="note">Übernimmt Vorlieben, Plan, Vorrat und Einkaufsliste aus diesem Stand. Bewertungen und eigene Rezepte von jetzt bleiben zusätzlich erhalten.</div>' +
+      '<button class="btn primary" data-act="syncrestore" data-v="' + sha + '" style="margin-top:16px">Diesen Stand wiederherstellen</button>' +
+      '<button class="btn" data-act="syncbackups">Zurück zur Liste</button>';
+  }).catch(err => { const el = $('#bkOne'); if (el) el.innerHTML = '<div class="empty">' + esc((err && err.message) || 'Fehler') + '</div>'; });
 }
 function syncUi() {
   const b = $('#syncBtn');
@@ -864,7 +928,7 @@ document.addEventListener('click', e => {
     case 'fav': toggle(S.favs, id); save(); setSheet(detailHtml(id)); break;
     case 'dportions': UI.portions = Math.max(1, Math.min(12, UI.portions + parseInt(el.dataset.d, 10))); setSheet(detailHtml(UI.detail)); break;
     case 'cook': openCook(id); break;
-    case 'cookclose': closeCook(); break;
+    case 'cookclose': if (cook && cook.i >= rec(cook.rid).steps.length) applyRest(); closeCook(); break;
     case 'timer': { const r = rec(cook.rid), t = stepTimes(r.steps[cook.i])[parseInt(el.dataset.j, 10)]; if (t) { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (x) { /* ok */ } cook.timers.push({ id: ++cook.tid, label: t.label, end: Date.now() + t.sec * 1000 }); toast('Timer gestartet: ' + t.label); renderCook(); } break; }
     case 'timerx': cook.timers = cook.timers.filter(x => String(x.id) !== el.dataset.id); renderCook(); break;
     case 'cportion': UI.portions = Math.max(1, Math.min(12, UI.portions + parseInt(el.dataset.d, 10))); renderCook(); break;
@@ -872,9 +936,12 @@ document.addEventListener('click', e => {
     case 'cbig': cook.big = !cook.big; renderCook(); break;
     case 'cooknext': cook.i++; renderCook(); break;
     case 'cookprev': cook.i = Math.max(-1, cook.i - 1); renderCook(); break;
-    case 'cookrate': { const rid = cook.rid; closeCook(); openRate(rid); break; }
+    case 'crest': cook.rest[id] = !cook.rest[id]; renderCook(); break;
+    case 'cookrate': { const rid = cook.rid; applyRest(); closeCook(); openRate(rid); break; }
     case 'rate': openRate(id); break;
     case 'star': rate(id, parseInt(el.dataset.n, 10)); break;
+    case 'pfresh': S.prefs.freshLater = el.checked; save(); updateBadge(); toast(el.checked ? 'Frisches kaufe ich kurz vorher' : 'Alles auf einmal einkaufen'); break;
+    case 'freshoff': e.preventDefault(); e.stopPropagation(); S.prefs.freshLater = false; save(); renderShop(); updateBadge(); toast('Alles auf einmal · unter „Ich“ wieder einschaltbar'); break;
     case 'pseason': S.prefs.season = el.checked; refreshPrefs(); toast(el.checked ? 'Saisonal kochen an' : 'Saisonal kochen aus'); break;
     case 'varmain': S.prefs.varMain = el.checked; save(); toast(el.checked ? 'Abwechslung an' : 'Abwechslung aus'); break;
     case 'gotoshop': e.preventDefault(); UI.tab = 'shop'; render(); break;
@@ -925,6 +992,15 @@ document.addEventListener('click', e => {
       break;
     }
     case 'daymove': openMoveMenu(d); break;
+    case 'dayppl': openPeople(d); break;
+    case 'pplset': {
+      const p = S.plan.find(x => x.date === d && x.rid && !x.done);
+      if (!p) break;
+      const n = Math.max(1, Math.min(20, parseInt(v, 10)));
+      if (n === S.prefs.portions) delete p.portions; else p.portions = n;
+      p.locked = true; pruneShop(); save(); renderPlan(); updateBadge(); openPeople(d);
+      break;
+    }
     case 'daymoveto': closeSheetQuiet(); movePlan(d, v); break;
     case 'shopcheck': S.shop.checked[el.dataset.k] = !S.shop.checked[el.dataset.k]; save(); renderShop(); updateBadge(); break;
     case 'extracheck': { const x = S.shop.extra[parseInt(el.dataset.i, 10)]; if (x) x.done = !x.done; save(); renderShop(); updateBadge(); break; }
@@ -951,7 +1027,7 @@ document.addEventListener('click', e => {
     case 'pantryok': S.shop.ok = S.shop.ok || {}; S.shop.ok[id] = today(); save(); renderShop(); break;
     case 'shopdone': {
       const sl = KK.shoppingList(S); let n = 0;
-      sl.groups.forEach(g => g.items.forEach(i => { if (i.checked && !i.extra) { S.shop.hide = S.shop.hide || {}; S.shop.hide[i.key] = true; if (S.shop.need) delete S.shop.need[i.id]; n++; } }));
+      sl.groups.concat([{ items: sl.later }]).forEach(g => g.items.forEach(i => { if (i.checked && !i.extra) { S.shop.hide = S.shop.hide || {}; S.shop.hide[i.key] = true; if (S.shop.need) delete S.shop.need[i.id]; n++; } }));
       S.shop.extra = S.shop.extra.filter(x => { if (x.done) n++; return !x.done; });
       save(); renderShop(); updateBadge(); toast(n ? n + ' Einträge entfernt' : 'Nichts abgehakt'); break;
     }
@@ -1030,7 +1106,15 @@ document.addEventListener('click', e => {
     }
     case 'syncnow': Sync.now(true); break;
     case 'synctaste': Sync.setCfg(Object.assign(Sync.cfg(), { taste: el.checked })); Sync.now(false); break;
-    case 'syncoff': if (confirm('Verbindung trennen? Die Daten auf diesem Gerät bleiben erhalten.')) { Sync.setCfg(Object.assign(Sync.cfg(), { repo: '', token: '' })); syncUi(); render(); } break;
+    case 'syncoff': if (confirm('Verbindung trennen? Die Daten auf diesem Gerät bleiben erhalten.')) { Sync.setCfg(Object.assign(Sync.cfg(), { repo: '', token: '', linked: '' })); syncUi(); render(); } break;
+    case 'syncbackups': openBackups(); break;
+    case 'syncpick': openBackup(v); break;
+    case 'syncrestore': {
+      el.disabled = true; el.textContent = 'Stelle wieder her …';
+      Sync.restore(v).then(() => { closeSheet(); render(); updateBadge(); toast('Früherer Stand wiederhergestellt'); })
+        .catch(err => { toast('Wiederherstellen fehlgeschlagen: ' + ((err && err.message) || 'Fehler')); el.disabled = false; el.textContent = 'Diesen Stand wiederherstellen'; });
+      break;
+    }
     case 'reset': if (confirm('Wirklich alle Daten löschen (Vorlieben, Bewertungen, Plan)?')) { localStorage.removeItem(KEY); location.reload(); } break;
   }
 });
