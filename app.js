@@ -228,19 +228,20 @@ function renderShop() {
   }
   if (!sl.groups.length && !sl.home.length) h += '<div class="empty">Die Liste füllt sich automatisch, sobald du Gerichte im Plan hast.</div>';
   sl.groups.forEach(g => {
-    h += '<h2>' + esc(g.name) + '</h2><div class="list">';
+    h += '<h2>' + esc(g.name) + '</h2><div class="list" data-cat="' + g.cat + '">';
     g.items.slice().sort((a, b) => a.checked - b.checked).forEach(i => {
       if (i.extra) {
-        h += '<div class="item ' + (i.checked ? 'done' : '') + '" data-act="extracheck" data-i="' + i.i + '"><div class="check">' + (i.checked ? ic('check') : '') + '</div>' +
+        h += '<div class="item ' + (i.checked ? 'done' : '') + '" data-act="extracheck" data-i="' + i.i + '" data-drag="x" data-swipe="extradel"><div class="check">' + (i.checked ? ic('check') : '') + '</div>' +
           '<div class="grow"><div class="t">' + esc(i.name) + '</div><button class="linkbtn" data-act="extracat" data-i="' + i.i + '">Selbst hinzugefügt · Abteilung ändern</button></div>' +
           '<button class="ibtn neutral" data-act="extradel" data-i="' + i.i + '" aria-label="Entfernen">' + ic('xmark') + '</button></div>';
         return;
       }
-      h += '<div class="item ' + (i.checked ? 'done' : '') + '" data-act="shopcheck" data-k="' + esc(i.key) + '"><div class="check">' + (i.checked ? ic('check') : '') + '</div>' +
+      h += '<div class="item ' + (i.checked ? 'done' : '') + '" data-act="shopcheck" data-k="' + esc(i.key) + '" data-id="' + i.id + '" data-drag="i" data-swipe="shophide"><div class="check">' + (i.checked ? ic('check') : '') + '</div>' +
         '<div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + esc(i.recipes.join(', ')) + '</div></div><div class="amt">' + esc(i.text) + '</div></div>';
     });
     h += '</div>';
   });
+  if (sl.groups.length && !localStorage.getItem('kk.gesturesSeen')) h += '<div class="hint" style="margin-bottom:14px">Tipp: Eintrag gedrückt halten und in eine andere Abteilung ziehen. Nach links wischen zum Entfernen.</div>';
   if (okd.length) {
     h += '<h2>Vorrat geprüft</h2><div class="list">';
     okd.forEach(i => {
@@ -256,6 +257,20 @@ function pruneShop() {
   const sl = KK.shoppingList(Object.assign({}, S, { shop: Object.assign({}, S.shop, { hide: {} }) })), live = {};
   sl.groups.forEach(g => g.items.forEach(i => { live[i.key] = 1; }));
   ['hide', 'checked'].forEach(f => { Object.keys(S.shop[f] || {}).forEach(k => { if (!live[k]) delete S.shop[f][k]; }); });
+}
+
+/* Eintrag per Ziehen in eine andere Abteilung verschieben (eigene Einträge und Rezept-Zutaten) */
+function moveShopItem(row, cat) {
+  const c = CATS.find(x => x[0] === cat);
+  if (!c) return;
+  if (row.dataset.drag === 'x') {
+    const x = S.shop.extra[parseInt(row.dataset.i, 10)];
+    if (!x) return;
+    x.cat = cat; S.prefs.catMem = S.prefs.catMem || {}; S.prefs.catMem[x.name.trim().toLowerCase()] = cat;
+  } else {
+    S.prefs.ingCat = S.prefs.ingCat || {}; S.prefs.ingCat[row.dataset.id] = cat;
+  }
+  save(); renderShop(); toast('Verschoben nach ' + c[1]);
 }
 
 function updateBadge() {
@@ -426,16 +441,6 @@ function renderCook() {
       : '<button class="btn primary" data-act="cookrate" style="margin:0">' + ic('starFill') + 'Bewerten</button>') + '</div>';
   el.hidden = false;
 }
-let swipeX = null;
-document.addEventListener('touchstart', e => { swipeX = cook && !$('#cook').hidden && e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
-document.addEventListener('touchend', e => {
-  if (swipeX === null || !cook) return;
-  const dx = e.changedTouches[0].clientX - swipeX; swipeX = null;
-  const n = rec(cook.rid).steps.length;
-  if (Math.abs(dx) < 70) return;
-  if (dx < 0 && cook.i < n) { cook.i++; renderCook(); } else if (dx > 0 && cook.i > -1) { cook.i--; renderCook(); }
-}, { passive: true });
-
 /* ---------- Zutaten-Auswahl ---------- */
 let picker = null;
 function openPicker(title, selected, onDone, withBasics) {
@@ -503,7 +508,7 @@ function renderMe() {
   h += (S.hidden.length ? '<h2>Ausgeblendete Rezepte</h2><div class="list">' + S.hidden.map(id => { const r = RECIPES.find(x => x.id === id); return r ? '<div class="item"><div class="e">' + r.emoji + '</div><div class="grow t">' + esc(r.name) + '</div><button class="btn small" data-act="unhide" data-id="' + id + '">Zeigen</button></div>' : ''; }).join('') + '</div>' : '') +
     syncCard() + '<h2>Daten</h2><div class="card" style="padding-top:4px;padding-bottom:4px"><button class="btn" data-act="recexport">' + ic('download') + 'Nur Rezepte exportieren</button><label class="btn">' + ic('upload') + 'Rezepte importieren<input type="file" id="impRec" accept="application/json" hidden></label><button class="btn" data-act="export">' + ic('download') + 'Sicherung speichern</button><label class="btn">' + ic('upload') + 'Sicherung laden<input type="file" id="impFile" accept="application/json" hidden></label>' +
     '<button class="btn danger" data-act="reset">' + ic('trash') + 'Alles zurücksetzen</button></div><div class="note">Alle Daten bleiben auf diesem Gerät.</div>';
-  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v17 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v18 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 
@@ -737,6 +742,7 @@ document.addEventListener('click', e => {
       closeSheet(); renderShop(); toast('Verschoben nach ' + CATS.find(c => c[0] === v)[1]);
       break;
     }
+    case 'shophide': S.shop.hide = S.shop.hide || {}; S.shop.hide[el.dataset.k] = true; save(); renderShop(); updateBadge(); break;
     case 'extradel': e.stopPropagation(); S.shop.extra.splice(parseInt(el.dataset.i, 10), 1); save(); renderShop(); updateBadge(); break;
     case 'extraadd': { const inp = $('#extraIn'); if (inp.value.trim()) { const name = inp.value.trim(), cat = KK.guessCat(name, S.prefs.catMem); S.shop.extra.push({ id: Sync.newId(), name, cat, done: false }); save(); renderShop(); updateBadge();
       const c = CATS.find(x => x[0] === cat); toast(name + ' → ' + (c ? c[1] : 'Sonstiges')); const ni = $('#extraIn'); if (ni) ni.focus(); } break; }

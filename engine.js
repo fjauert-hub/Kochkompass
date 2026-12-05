@@ -297,7 +297,7 @@ const KK = (() => {
     const need = [], home = [];
     Object.keys(map).forEach(k => {
       const e = map[k];
-      e.name = ing(e.id).name; e.cat = ing(e.id).cat; e.text = fmtAmount(e.amount, e.unit, true);
+      e.name = ing(e.id).name; e.cat = (st.prefs && st.prefs.ingCat && st.prefs.ingCat[e.id]) || ing(e.id).cat; e.text = fmtAmount(e.amount, e.unit, true);
       e.checked = !!st.shop.checked[k];
       if (hide[k]) return;
       const inPantry = st.pantry.indexOf(e.id) >= 0, nd = st.shop.need || {}, okd = st.shop.ok || {};

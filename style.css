@@ -494,3 +494,118 @@ ol.steps li + li { box-shadow: inset 0 0.5px 0 var(--sep); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* =========================================================
+   Liquid Glass (iOS 26): schwebende Glasflächen mit Lichtkante.
+   Bewusst nicht zu durchsichtig, damit alles gut lesbar bleibt.
+   ========================================================= */
+:root {
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-strong: rgba(255, 255, 255, 0.86);
+  --glass-blur: saturate(190%) blur(22px) brightness(1.03);
+  --glass-edge: inset 0 1px 0.5px rgba(255, 255, 255, 0.95), inset 0 -0.5px 0.5px rgba(255, 255, 255, 0.45), inset 0 0 0 0.5px rgba(255, 255, 255, 0.5);
+  --glass-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 6px 20px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --glass-shine: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 46%);
+  --tabbar-h: 62px;
+  --radius: 22px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --glass: rgba(44, 44, 48, 0.66);
+    --glass-strong: rgba(48, 48, 52, 0.86);
+    --glass-blur: saturate(170%) blur(22px) brightness(0.95);
+    --glass-edge: inset 0 1px 0.5px rgba(255, 255, 255, 0.22), inset 0 -0.5px 0.5px rgba(255, 255, 255, 0.08), inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+    --glass-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 8px 26px rgba(0, 0, 0, 0.5);
+    --glass-shine: linear-gradient(180deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0) 46%);
+  }
+}
+.glass, #tabbar, #toast, #syncBtn, #sheet .close, #cook .close, #ptr {
+  background: var(--glass) !important;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--glass-shadow) !important;
+}
+
+/* Schwebende Tableiste als Glas-Kapsel, Inhalt läuft darunter durch */
+#tabbar {
+  position: fixed; z-index: 50; height: var(--tabbar-h); padding: 0 6px; border-radius: 999px;
+  left: calc(12px + var(--sal)); right: calc(12px + var(--sar)); bottom: max(10px, calc(var(--sab) - 4px));
+  background-image: var(--glass-shine) !important;
+}
+#tabbar button { border-radius: 999px; padding-top: 0; z-index: 0; }
+#tabbar button::before {
+  content: ""; position: absolute; inset: 5px 2px; border-radius: 999px; z-index: -1;
+  background: var(--fill); opacity: 0; transform: scale(0.85); transition: opacity 0.25s var(--ease), transform 0.35s var(--ease);
+}
+#tabbar button.active::before { opacity: 1; transform: none; }
+#tabbar button:active::before { opacity: 1; transform: scale(0.94); background: var(--fill2); }
+#shopBadge { top: 6px; box-shadow: 0 0 0 2px var(--glass-strong); }
+main { padding-bottom: calc(var(--tabbar-h) + max(10px, var(--sab)) + 28px); }
+@media (min-width: 720px) {
+  #tabbar { left: 50%; right: auto; width: min(520px, calc(100% - 24px)); transform: translateX(-50%); }
+}
+
+/* Kopfzeile: beim Scrollen weiches Glas statt harter Linie */
+#top.scrolled { background: var(--glass-strong); box-shadow: 0 0.5px 0 rgba(0, 0, 0, 0.06), 0 6px 18px rgba(0, 0, 0, 0.04); }
+
+/* Kapsel-Formen wie in iOS 26 */
+.btn { border-radius: 999px; }
+.seg { border-radius: 999px; padding: 3px; }
+.seg button { border-radius: 999px; height: 32px; }
+.seg button.on { box-shadow: var(--glass-edge), 0 2px 8px rgba(0, 0, 0, 0.12); }
+input[type=text], input[type=search], input[type=number], select { border-radius: 14px; }
+.searchfield input { border-radius: 999px; }
+.btn.primary, .btn.small.primary, .ibtn.on, .chip.on { box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.35), 0 2px 8px color-mix(in srgb, var(--tint) 30%, transparent); }
+#toast { background-image: var(--glass-shine) !important; }
+
+/* Fenster (Sheets): größere Rundung, leicht abgesetzt wie in iOS 26 */
+#sheet .panel {
+  border-radius: 32px 32px 0 0;
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.6), 0 -10px 40px rgba(0, 0, 0, 0.18);
+}
+@media (prefers-color-scheme: dark) { #sheet .panel { box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.12), 0 -10px 40px rgba(0, 0, 0, 0.5); } }
+#sheet .close { width: 34px; height: 34px; color: var(--label); }
+#cook .close { width: 36px; height: 36px; color: var(--label); }
+
+/* =========================================================
+   Gesten
+   ========================================================= */
+.list [data-drag], .list [data-swipe] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+.list [data-swipe] > :not(.swipe-act) { transform: translateX(var(--sx, 0)); }
+.list [data-swipe].sw-anim > :not(.swipe-act), .list [data-swipe].sw-anim > .swipe-act { transition: transform 0.28s var(--ease), width 0.28s var(--ease); }
+.swipe-act {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 0; overflow: hidden; z-index: 2;
+  background: var(--red); color: #fff; font-size: 15px; font-weight: 600;
+  display: flex; align-items: center; justify-content: flex-start;
+}
+.swipe-act span { padding: 0 18px; white-space: nowrap; transition: transform 0.2s var(--ease); }
+.swipe-act.full span { transform: translateX(calc(100% - 4px)); }
+.list [data-swipe].swiped::before { display: none; }
+
+.drag-ghost {
+  position: fixed; z-index: 5000; pointer-events: none; margin: 0; border-radius: 16px;
+  background: var(--glass-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), 0 18px 40px rgba(0, 0, 0, 0.22); transform: scale(1.04); transition: transform 0.2s var(--ease);
+}
+.drag-ghost::before { display: none; }
+.drag-ghost.back { transform: none; transition: top 0.22s var(--ease), transform 0.22s var(--ease); }
+.drag-src { opacity: 0.3; }
+body.dragging-item .list[data-cat] { transition: box-shadow 0.2s, transform 0.2s var(--ease); }
+.list.drop-target { box-shadow: inset 0 0 0 2px var(--tint); transform: scale(1.01); }
+
+#ptr {
+  position: fixed; z-index: 60; left: 50%; top: calc(var(--sat) + 64px); width: 36px; height: 36px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--tint); font-size: 18px; pointer-events: none;
+  opacity: 0; transform: translate(-50%, -12px) scale(0.6);
+  transition: opacity 0.2s, transform 0.25s var(--ease);
+}
+#ptr.show { opacity: calc(0.3 + 0.7 * var(--k, 0)); transform: translate(-50%, 0) scale(calc(0.6 + 0.4 * var(--k, 0))); }
+#ptr .ic { transform: rotate(calc(var(--k, 0) * 300deg)); stroke-width: 2.3; }
+#ptr.ready { color: var(--on-tint); background: var(--tint) !important; }
+#ptr.spin .ic { animation: kkspin 0.8s linear infinite; }
+
+#cook .step.in-r { animation: stepR 0.3s var(--ease); }
+#cook .step.in-l { animation: stepL 0.3s var(--ease); }
+@keyframes stepR { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes stepL { from { transform: translateX(-40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.acts button { border-radius: 999px; }
+.acts button.p { box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.35), 0 2px 8px color-mix(in srgb, var(--tint) 30%, transparent); }
