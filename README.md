@@ -15,8 +15,8 @@ Rezeptvorschläge, Wochenplan und Einkaufsliste. Die App lernt aus deinen Bewert
   - „＋ Eigenes Rezept“ legt neue Rezepte an. Sie wandern in die Datenbank und fließen in Vorschläge, Plan und Einkaufsliste ein.
   - „✏️ Rezept bearbeiten“ geht bei jedem Rezept. Änderungen an mitgelieferten Rezepten werden gespeichert und ersetzen das Original, mit „↩ Original wiederherstellen“ geht es zurück.
   - Mitgelieferte Rezepte lassen sich ausblenden (unter „Ich“ wieder einblendbar).
-  - Unter „Ich“ → „Nur Rezepte exportieren/importieren“ kannst du deine Rezepte sichern oder auf ein anderes Gerät bringen.
-- **Ich**: Vorlieben, was die App über deinen Geschmack gelernt hat, Vorrat, Sicherung.
+  - Eigene Rezepte kommen per Synchronisation auf andere Geräte. Frühere Stände lassen sich unter „Ich“ → „Synchronisation“ wiederherstellen.
+- **Ich**: Monatsrückblick, was die App über deinen Geschmack gelernt hat, lange nicht gekochte Lieblingsgerichte und Einstellungen (Ernährung, Zeit & Portionen, Saison & Einkauf, Vorrat & Reste, Verlauf, Synchronisation).
 
 Alle Daten bleiben auf dem Gerät (localStorage). Allergenangaben beruhen auf den Zutaten, ohne Gewähr.
 

@@ -667,3 +667,34 @@ body.dragging-item .list[data-cat] { transition: box-shadow 0.2s, transform 0.2s
 #cook .cook-rest .meta { text-transform: none; letter-spacing: -0.01em; font-weight: 400; color: var(--label2); font-size: 15px; }
 #cook .cook-rest .chip.on { background: var(--tint); color: var(--on-tint); }
 #cook .cook-rest .chip .ic { margin-right: 2px; }
+/* Rezepte: „Eigenes Rezept“ ganz oben */
+.btn.own-rec { margin: 0 0 12px; background: color-mix(in srgb, var(--tint) 14%, var(--bg2)); color: var(--tint); font-weight: 600; }
+
+/* =========================================================
+   Ich: Rückblick, Einstellungen wie in iOS
+   ========================================================= */
+.review { padding: 14px; }
+.rv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+.rv-tile { background: color-mix(in srgb, var(--c) 12%, transparent); border-radius: 16px; padding: 10px 12px; min-width: 0; }
+.rv-tile .k { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--c); }
+.rv-tile .v { font: 700 22px/1.2 var(--font-display, inherit); margin-top: 4px; color: var(--label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-best { padding: 12px 2px 2px; min-height: 0; }
+.rv-best .meta { font-size: 12px; }
+.rv-streak { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 0.5px solid var(--sep); font-size: 15px; color: var(--label2); }
+.rv-streak .ic { color: var(--orange, #ff9500); font-size: 18px; flex: none; }
+.rv-streak b { color: var(--label); font-weight: 600; }
+.more-row { min-height: 46px; color: var(--tint); }
+.more-row .t { color: var(--tint); font-weight: 500; }
+.me-nav { margin-bottom: 14px; }
+.me-nav .item { min-height: 50px; cursor: pointer; }
+.me-nav .item + .item::before { left: 58px; }
+.me-tile { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--c); color: #fff; font-size: 17px; }
+.me-tile .ic { stroke-width: 2.1; }
+.me-val { color: var(--label2); font-size: 15px; white-space: nowrap; max-width: 42%; overflow: hidden; text-overflow: ellipsis; }
+.me-nav .chev, .more-row .chev { color: var(--label3, rgba(60,60,67,.3)); font-size: 14px; display: inline-flex; }
+#mePage > h2:first-child { margin-top: 14px; }
+.rv-grid { grid-template-columns: 1fr 1fr; }
+.rv-line { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 15px; color: var(--label2); }
+.rv-line .ic { color: var(--green, #34c759); font-size: 17px; flex: none; }
+.rv-line b { color: var(--label); font-weight: 600; }
+.rv-best { border-top: 0.5px solid var(--sep); margin-top: 12px; }
