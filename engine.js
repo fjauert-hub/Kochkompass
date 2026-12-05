@@ -306,10 +306,43 @@ const KK = (() => {
         home.push(e);
       } else { e.fromPantry = inPantry; need.push(e); }
     });
+    /* selbst eingetragene Dinge in dieselben Abteilungen einsortieren */
+    const extras = (st.shop.extra || []).map((x, i) => ({ extra: true, i, key: 'x:' + (x.id || i), name: x.name, text: '', recipes: [], checked: !!x.done,
+      cat: x.cat && CATS.some(c => c[0] === x.cat) ? x.cat : guessCat(x.name, st.prefs && st.prefs.catMem) }));
     const order = CATS.map(c => c[0]);
-    const groups = CATS.map(c => ({ cat: c[0], name: c[1], items: need.filter(e => e.cat === c[0]).sort((a, b) => a.name.localeCompare(b.name, 'de')) }))
+    const groups = CATS.map(c => ({ cat: c[0], name: c[1], items: need.filter(e => e.cat === c[0]).sort((a, b) => a.name.localeCompare(b.name, 'de'))
+      .concat(extras.filter(e => e.cat === c[0])) }))
       .filter(g => g.items.length);
     return { groups, home: home.sort((a, b) => a.name.localeCompare(b.name, 'de')), extra: st.shop.extra, count: need.length, order };
+  }
+
+  /* ---- Abteilung für selbst eingetragene Dinge erraten ---- */
+  const stem = w => w.length > 4 ? w.replace(/(en|n|e|s)$/, '') : w;
+  function guessCat(raw, mem) {
+    if (mem && mem[String(raw || '').trim().toLowerCase()]) return mem[String(raw).trim().toLowerCase()];
+    const s = String(raw || '').toLowerCase()
+      .replace(/^[\d.,/½¼]+\s*(x|stk\.?|stück|g|gr|kg|ml|l|liter|pck\.?|packung(en)?|dosen?|gläser|glas|flaschen?|bund|becher|tüten?|beutel|kisten?)?\s+/, '')
+      .replace(/\(.*?\)/g, '').trim();
+    if (!s) return 'sonst';
+    const words = s.split(/[\s,/-]+/).filter(Boolean);
+    const last = words[words.length - 1];
+    /* 1. bekannte Zutat (genau oder Mehrzahl/Einzahl) */
+    let best = null, bestLen = 0;
+    Object.keys(ING).forEach(id => {
+      const n = ING[id].name.toLowerCase().replace(/\(.*?\)/g, '').trim();
+      if (s === n || stem(s) === stem(n) || s === id) { best = ING[id]; bestLen = 999; return; }
+      /* zusammengesetzte Wörter: „Vollmilch“ endet auf „milch“, „Erdbeeren“ auf „beeren“ */
+      const sn = stem(n);
+      if (sn.length >= 4 && sn.length > bestLen && (stem(last).endsWith(sn) || stem(s).endsWith(sn))) { best = ING[id]; bestLen = sn.length; }
+    });
+    if (bestLen === 999) return best.cat;
+    /* 2. Stichwörter (z. B. Klopapier, Wasser, Chips) */
+    for (const [cat, list] of CAT_WORDS) {
+      for (const w of list.split(' ')) {
+        if (w.length <= 3 ? words.indexOf(w) >= 0 : (words.some(x => x.indexOf(w) >= 0))) return cat;
+      }
+    }
+    return best ? best.cat : 'sonst';
   }
 
   /* ---- Geschmacksprofil ---- */
@@ -327,5 +360,5 @@ const KK = (() => {
   }
 
   return { defaults, all, byId, ing, features, proteinOf, excluded, learn, applyPriors, taste, matchPercent, score, suggest, candidates,
-    genPlan, mainGroups, shoppingList, fmtAmount, fmtNum, profile, isoDay, daysBetween, lastCooked, cap, MEALS, TAG_LABEL, PROTEINS };
+    genPlan, mainGroups, shoppingList, guessCat, fmtAmount, fmtNum, profile, isoDay, daysBetween, lastCooked, cap, MEALS, TAG_LABEL, PROTEINS };
 })();

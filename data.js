@@ -3,7 +3,24 @@
 const CATS = [
   ['obst', 'Obst & Gemüse'], ['kuehl', 'Kühlregal & Milchprodukte'], ['fleisch', 'Fleisch & Fisch'],
   ['brot', 'Brot & Backwaren'], ['trocken', 'Nudeln, Reis & Trockenware'], ['konserve', 'Konserven & Saucen'],
-  ['gewuerz', 'Gewürze, Öl & Essig'], ['backen', 'Backen & Frühstück'], ['tiefk', 'Tiefkühl'], ['sonst', 'Sonstiges']
+  ['gewuerz', 'Gewürze, Öl & Essig'], ['backen', 'Backen & Frühstück'], ['snacks', 'Süßes & Snacks'], ['getraenke', 'Getränke'],
+  ['tiefk', 'Tiefkühl'], ['haushalt', 'Drogerie & Haushalt'], ['sonst', 'Sonstiges']
+];
+
+/* Stichwörter, um selbst eingetragene Dinge einer Abteilung zuzuordnen (Wortteile, klein geschrieben) */
+const CAT_WORDS = [
+  ['haushalt', 'klopapier toilettenpapier küchenrolle küchenpapier taschentü spülmittel spültabs tabs waschmittel weichspüler müllbeutel müllsäcke müllsack alufolie frischhaltefolie gefrierbeutel schwamm seife shampoo spülung duschgel zahnpasta zahnbürste zahnseide deo rasier windel feuchttücher batterie putzmittel reiniger entkalker kerze servietten wattepads wattestäbchen binden tampons pflaster sonnencreme handcreme bodylotion'],
+  ['getraenke', 'wasser sprudel schorle saft limo cola fanta sprite bier wein sekt prosecco eistee energy smoothie mate'],
+  ['tiefk', 'tk tiefkühl pizza pommes eis fischstäbchen kroketten'],
+  ['snacks', 'chips schoko keks gummibär bonbon riegel popcorn salzstangen nüsse cracker lakritz praline'],
+  ['backen', 'kaffee tee müsli cornflakes marmelade konfitüre honig nutella hefe zucker mehl kakao backpapier'],
+  ['brot', 'brot brötchen semmel toast baguette croissant brezel laugen kuchen wraps'],
+  ['kuehl', 'milch käse joghurt jogurt quark sahne butter margarine skyr kefir buttermilch ei eier aufstrich hummus'],
+  ['fleisch', 'fleisch hähnchen huhn pute rind schwein lamm hack wurst salami schinken aufschnitt fisch lachs forelle'],
+  ['obst', 'obst gemüse salat apfel äpfel birne traube kiwi pfirsich nektarine pflaume melone erdbeer himbeer heidelbeer blaubeer banane zitrone orange mandarine clementine pilz spinat kohl möhre karotte rübe sellerie spargel bohnen kräuter lauch'],
+  ['trocken', 'nudel pasta reis linsen getreide'],
+  ['konserve', 'dose soße sauce ketchup senf brühe suppe mayo dressing'],
+  ['gewuerz', 'gewürz salz pfeffer öl essig']
 ];
 
 const ING_SRC = `

@@ -205,8 +205,7 @@ function swapDay(date) {
 /* ---------- Einkauf ---------- */
 function shopText(sl) {
   let t = 'Einkaufsliste\n';
-  sl.groups.forEach(g => { t += '\n' + g.name + '\n'; g.items.forEach(i => { t += '☐ ' + i.text + ' ' + i.name + '\n'; }); });
-  if (S.shop.extra.length) { t += '\nWeiteres\n'; S.shop.extra.forEach(e => { t += '☐ ' + e.name + '\n'; }); }
+  sl.groups.forEach(g => { t += '\n' + g.name + '\n'; g.items.forEach(i => { t += '☐ ' + (i.text ? i.text + ' ' : '') + i.name + '\n'; }); });
   return t;
 }
 
@@ -216,6 +215,7 @@ function renderShop() {
   let h = '<div class="card"><div class="row"><div class="grow"><b>Einkaufsliste</b><div class="meta">' + S.plan.filter(p => !p.done && !p.shopped).length + ' Gerichte auf der Liste · ' + open + ' offen' + (sl.home.some(i => !i.confirmed) ? ' · ' + sl.home.filter(i => !i.confirmed).length + ' im Vorrat prüfen' : '') + '</div></div>' +
     '<button class="ibtn" data-act="shopshare" aria-label="Teilen">' + ic('share') + '</button></div>' +
     '<div class="row" style="margin-top:12px;gap:8px"><button class="btn small grow" data-act="shopdone">Abgehakte entfernen</button><button class="btn small danger grow" data-act="shopclear">Liste leeren</button></div></div>';
+  h += '<div class="row" style="margin:12px auto 4px"><input type="text" id="extraIn" placeholder="Etwas hinzufügen …" class="grow" enterkeyhint="done" style="background:var(--bg2)"><button class="ibtn on" data-act="extraadd" aria-label="Hinzufügen" style="width:44px;height:44px;font-size:20px">' + ic('plus') + '</button></div>';
   const chk = sl.home.filter(i => !i.confirmed), okd = sl.home.filter(i => i.confirmed);
   if (chk.length) {
     h += '<h2>Erst Vorrat prüfen</h2><div class="meta" style="margin:-4px 4px 8px">Sollte zu Hause sein. Kurz nachschauen: „Fehlt“ setzt es auf die Liste.</div><div class="list">';
@@ -226,24 +226,21 @@ function renderShop() {
     });
     h += '</div>';
   }
-  if (!sl.groups.length && !S.shop.extra.length && !sl.home.length) h += '<div class="empty">Die Liste füllt sich automatisch, sobald du Gerichte im Plan hast.</div>';
+  if (!sl.groups.length && !sl.home.length) h += '<div class="empty">Die Liste füllt sich automatisch, sobald du Gerichte im Plan hast.</div>';
   sl.groups.forEach(g => {
     h += '<h2>' + esc(g.name) + '</h2><div class="list">';
     g.items.slice().sort((a, b) => a.checked - b.checked).forEach(i => {
+      if (i.extra) {
+        h += '<div class="item ' + (i.checked ? 'done' : '') + '" data-act="extracheck" data-i="' + i.i + '"><div class="check">' + (i.checked ? ic('check') : '') + '</div>' +
+          '<div class="grow"><div class="t">' + esc(i.name) + '</div><button class="linkbtn" data-act="extracat" data-i="' + i.i + '">Selbst hinzugefügt · Abteilung ändern</button></div>' +
+          '<button class="ibtn neutral" data-act="extradel" data-i="' + i.i + '" aria-label="Entfernen">' + ic('xmark') + '</button></div>';
+        return;
+      }
       h += '<div class="item ' + (i.checked ? 'done' : '') + '" data-act="shopcheck" data-k="' + esc(i.key) + '"><div class="check">' + (i.checked ? ic('check') : '') + '</div>' +
         '<div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + esc(i.recipes.join(', ')) + '</div></div><div class="amt">' + esc(i.text) + '</div></div>';
     });
     h += '</div>';
   });
-  if (S.shop.extra.length) {
-    h += '<h2>Weiteres</h2><div class="list">';
-    S.shop.extra.forEach((e, i) => {
-      h += '<div class="item ' + (e.done ? 'done' : '') + '" data-act="extracheck" data-i="' + i + '"><div class="check">' + (e.done ? ic('check') : '') + '</div><div class="grow t">' + esc(e.name) + '</div>' +
-        '<button class="ibtn neutral" data-act="extradel" data-i="' + i + '" aria-label="Entfernen">' + ic('xmark') + '</button></div>';
-    });
-    h += '</div>';
-  }
-  h += '<div class="row" style="margin-top:12px"><input type="text" id="extraIn" placeholder="Etwas hinzufügen …" class="grow" enterkeyhint="done" style="background:var(--bg2)"><button class="ibtn on" data-act="extraadd" aria-label="Hinzufügen" style="width:44px;height:44px;font-size:20px">' + ic('plus') + '</button></div>';
   if (okd.length) {
     h += '<h2>Vorrat geprüft</h2><div class="list">';
     okd.forEach(i => {
@@ -488,20 +485,25 @@ function openOnboarding() {
 /* ---------- Ich ---------- */
 function renderMe() {
   const pr = KK.profile(S);
-  const bars = (arr, cls) => arr.map(x => '<div class="taste"><div class="row"><div class="grow">' + esc(x.label) + ' <small>(' + ({ i: 'Zutat', c: 'Küche', p: 'Hauptzutat', t: 'Art' }[x.kind]) + ')</small></div><small>' + Math.round(Math.abs(x.v) * 100) + '</small></div>' +
-    '<div class="bar"><i class="' + cls + '" style="width:' + Math.min(100, Math.round(Math.abs(x.v) * 100 * 1.4)) + '%"></i></div></div>').join('');
+  const KIND = { i: 'Zutat', c: 'Küche', p: 'Hauptzutat', t: 'Art von Gericht' };
+  const level = (v, pos) => { const a = Math.abs(v); const n = a >= 0.45 ? 3 : a >= 0.25 ? 2 : 1;
+    return { n, word: pos ? ['', 'Eher gern', 'Gern', 'Sehr gern'][n] : ['', 'Eher nicht', 'Lieber nicht', 'Gar nicht'][n] }; };
+  const rows = (arr, pos) => '<div class="list">' + arr.map(x => { const l = level(x.v, pos);
+    return '<div class="item taste-row"><div class="grow"><div class="t">' + esc(x.label) + '</div><div class="meta">' + KIND[x.kind] + '</div></div>' +
+      '<div class="lvl ' + (pos ? 'pos' : 'neg') + '"><span class="dots" aria-hidden="true">' + [1, 2, 3].map(k => '<i' + (k <= l.n ? ' class="on"' : '') + '></i>').join('') + '</span>' + l.word + '</div></div>'; }).join('') + '</div>';
+  const nRated = S.history.filter(x => x.stars).length, nThumbs = (S.thumbs || []).length;
   let h = '<div class="stats"><div class="stat" style="--c:var(--tint)"><div class="k">' + ic('chef') + 'Gekocht</div><div class="v">' + S.history.length + '</div></div>' +
     '<div class="stat" style="--c:var(--pink)"><div class="k">' + ic('heartFill') + 'Favoriten</div><div class="v">' + S.favs.length + '</div></div></div>';
-  h += '<h2>Das schmeckt dir</h2><div class="card">' +
-    (pr.likes.length ? bars(pr.likes, 'g') : '<div class="muted" style="font-size:15px">Noch zu wenig Daten. Bewerte ein paar gekochte Gerichte oder gib Daumen hoch oder runter, dann zeige ich hier, was du magst.</div>') + '</div>';
-  if (pr.dislikes.length) h += '<h2>Eher nicht</h2><div class="card">' + bars(pr.dislikes, 'r') + '</div>';
+  h += '<h2>Das schmeckt dir</h2>' + (pr.likes.length || pr.dislikes.length ? '<div class="meta" style="margin:-4px 4px 10px;line-height:1.4">Das habe ich bisher über deinen Geschmack gelernt, aus ' + nRated + (nRated === 1 ? ' Bewertung' : ' Bewertungen') + ', ' + nThumbs + ' Mal Daumen hoch oder runter und deinen Vorlieben unten. Je weiter oben, desto stärker beeinflusst es die Vorschläge.</div>' : '');
+  h += pr.likes.length ? rows(pr.likes, true) : '<div class="card muted" style="font-size:15px">Noch zu wenig Daten. Gib bei den Vorschlägen Daumen hoch oder runter und bewerte gekochte Gerichte, dann zeige ich hier, was du magst.</div>';
+  if (pr.dislikes.length) h += '<h2>Eher nicht dein Fall</h2>' + rows(pr.dislikes, false);
   h += prefsHtml();
   h += '<h2>Vorrat (muss ich nicht einkaufen)</h2><div class="card"><div class="meta" style="font-size:15px">' + S.pantry.length + ' Zutaten, z. B. ' + esc(S.pantry.slice(0, 5).map(id => ING[id] ? ING[id].name : id).join(', ')) + ' …</div><button class="btn" data-act="pantry" style="margin-bottom:0">' + ic('refrigerator') + 'Vorrat bearbeiten</button></div>';
   h += '<h2>Verlauf</h2><div class="list">' + (S.history.length ? S.history.slice().reverse().slice(0, 15).map(x => { const r = rec(x.rid); return r ? '<div class="item" data-act="open" data-id="' + r.id + '"><div class="e">' + r.emoji + '</div><div class="grow"><div class="t">' + esc(r.name) + '</div><div class="meta">' + esc(dateLabel(x.date)) + '</div></div><span class="starrow" aria-label="' + x.stars + ' Sterne">' + ic('starFill').repeat(x.stars) + '</span></div>' : ''; }).join('') : '<div class="item muted">Noch nichts gekocht.</div>') + '</div>';
   h += (S.hidden.length ? '<h2>Ausgeblendete Rezepte</h2><div class="list">' + S.hidden.map(id => { const r = RECIPES.find(x => x.id === id); return r ? '<div class="item"><div class="e">' + r.emoji + '</div><div class="grow t">' + esc(r.name) + '</div><button class="btn small" data-act="unhide" data-id="' + id + '">Zeigen</button></div>' : ''; }).join('') + '</div>' : '') +
     syncCard() + '<h2>Daten</h2><div class="card" style="padding-top:4px;padding-bottom:4px"><button class="btn" data-act="recexport">' + ic('download') + 'Nur Rezepte exportieren</button><label class="btn">' + ic('upload') + 'Rezepte importieren<input type="file" id="impRec" accept="application/json" hidden></label><button class="btn" data-act="export">' + ic('download') + 'Sicherung speichern</button><label class="btn">' + ic('upload') + 'Sicherung laden<input type="file" id="impFile" accept="application/json" hidden></label>' +
     '<button class="btn danger" data-act="reset">' + ic('trash') + 'Alles zurücksetzen</button></div><div class="note">Alle Daten bleiben auf diesem Gerät.</div>';
-  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v15 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v17 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 
@@ -719,14 +721,30 @@ document.addEventListener('click', e => {
       break;
     }
     case 'shopcheck': S.shop.checked[el.dataset.k] = !S.shop.checked[el.dataset.k]; save(); renderShop(); updateBadge(); break;
-    case 'extracheck': { const x = S.shop.extra[parseInt(el.dataset.i, 10)]; if (x) x.done = !x.done; save(); renderShop(); break; }
-    case 'extradel': e.stopPropagation(); S.shop.extra.splice(parseInt(el.dataset.i, 10), 1); save(); renderShop(); break;
-    case 'extraadd': { const inp = $('#extraIn'); if (inp.value.trim()) { S.shop.extra.push({ id: Sync.newId(), name: inp.value.trim(), done: false }); save(); renderShop(); } break; }
+    case 'extracheck': { const x = S.shop.extra[parseInt(el.dataset.i, 10)]; if (x) x.done = !x.done; save(); renderShop(); updateBadge(); break; }
+    case 'extracat': {
+      e.stopPropagation();
+      const n = parseInt(el.dataset.i, 10), x = S.shop.extra[n];
+      if (!x) break;
+      const cur = x.cat || KK.guessCat(x.name, S.prefs.catMem);
+      openSheet(CLOSE + '<div class="stitle">Abteilung für „' + esc(x.name) + '“</div><div class="meta">Ich merke mir das für das nächste Mal.</div><div class="list" style="margin-top:14px">' +
+        CATS.map(c => '<div class="item" data-act="setcat" data-i="' + n + '" data-v="' + c[0] + '"><div class="grow t">' + esc(c[1]) + '</div>' + (c[0] === cur ? '<span class="chev" style="color:var(--tint)">' + ic('check') + '</span>' : '') + '</div>').join('') + '</div>');
+      break;
+    }
+    case 'setcat': {
+      const x = S.shop.extra[parseInt(el.dataset.i, 10)];
+      if (x) { x.cat = v; S.prefs.catMem = S.prefs.catMem || {}; S.prefs.catMem[x.name.trim().toLowerCase()] = v; save(); }
+      closeSheet(); renderShop(); toast('Verschoben nach ' + CATS.find(c => c[0] === v)[1]);
+      break;
+    }
+    case 'extradel': e.stopPropagation(); S.shop.extra.splice(parseInt(el.dataset.i, 10), 1); save(); renderShop(); updateBadge(); break;
+    case 'extraadd': { const inp = $('#extraIn'); if (inp.value.trim()) { const name = inp.value.trim(), cat = KK.guessCat(name, S.prefs.catMem); S.shop.extra.push({ id: Sync.newId(), name, cat, done: false }); save(); renderShop(); updateBadge();
+      const c = CATS.find(x => x[0] === cat); toast(name + ' → ' + (c ? c[1] : 'Sonstiges')); const ni = $('#extraIn'); if (ni) ni.focus(); } break; }
     case 'needit': S.shop.need = S.shop.need || {}; S.shop.need[id] = true; if (S.shop.ok) delete S.shop.ok[id]; save(); renderShop(); updateBadge(); toast('Auf die Liste gesetzt'); break;
     case 'pantryok': S.shop.ok = S.shop.ok || {}; S.shop.ok[id] = today(); save(); renderShop(); break;
     case 'shopdone': {
       const sl = KK.shoppingList(S); let n = 0;
-      sl.groups.forEach(g => g.items.forEach(i => { if (i.checked) { S.shop.hide = S.shop.hide || {}; S.shop.hide[i.key] = true; if (S.shop.need) delete S.shop.need[i.id]; n++; } }));
+      sl.groups.forEach(g => g.items.forEach(i => { if (i.checked && !i.extra) { S.shop.hide = S.shop.hide || {}; S.shop.hide[i.key] = true; if (S.shop.need) delete S.shop.need[i.id]; n++; } }));
       S.shop.extra = S.shop.extra.filter(x => { if (x.done) n++; return !x.done; });
       save(); renderShop(); updateBadge(); toast(n ? n + ' Einträge entfernt' : 'Nichts abgehakt'); break;
     }

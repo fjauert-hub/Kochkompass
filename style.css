@@ -326,6 +326,8 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .done .t { text-decoration: line-through; }
 .amt { font-variant-numeric: tabular-nums; color: var(--label2); white-space: nowrap; font-size: 15px; }
 .item .btn.small { flex: none; }
+.linkbtn { display: block; padding: 2px 0; font-size: 13px; color: var(--label2); text-align: left; }
+.linkbtn:active { color: var(--tint); }
 .card .row .btn.small.grow { white-space: nowrap; font-size: 14px; padding: 0 8px; }
 @media (max-width: 350px) { .card .row .btn.small.grow { font-size: 13px; padding: 0 4px; } }
 
@@ -423,13 +425,11 @@ ol.steps li + li { box-shadow: inset 0 0.5px 0 var(--sep); }
 .plan-head b { font-size: 17px; font-weight: 600; }
 
 /* ---------- Ich ---------- */
-.bar { height: 6px; border-radius: 3px; background: var(--fill2); overflow: hidden; margin-top: 6px; }
-.bar i { display: block; height: 100%; border-radius: 3px; }
-.bar i.g { background: var(--green); } .bar i.r { background: var(--red); }
-.taste { margin: 12px 0; }
-.taste:first-child { margin-top: 2px; }
-.taste:last-child { margin-bottom: 2px; }
-.taste .row { font-size: 15px; }
+.lvl { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; white-space: nowrap; }
+.lvl.pos { color: var(--green); } .lvl.neg { color: var(--red); }
+.lvl .dots { display: inline-flex; gap: 3px; }
+.lvl .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--fill3); }
+.lvl .dots i.on { background: currentColor; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
 .stat { background: var(--bg2); border-radius: var(--radius); padding: 12px 14px; }
 .stat .k { font-size: 13px; font-weight: 600; color: var(--label2); display: flex; align-items: center; gap: 6px; }
