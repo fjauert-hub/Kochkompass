@@ -647,3 +647,7 @@ body.dragging-item .list[data-cat] { transition: box-shadow 0.2s, transform 0.2s
   .plist .prow-acts { margin-left: 0; }
   .plist .prow .pdate { align-self: center; }
 }
+
+/* Hinweis mit „Rückgängig“ */
+#toast .toast-act { margin-left: 12px; color: var(--tint); font-weight: 600; font-size: 15px; padding: 2px 0 2px 12px; border-left: 0.5px solid var(--sep); }
+#toast .toast-act:active { opacity: 0.4; }

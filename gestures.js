@@ -19,7 +19,7 @@
 
   /* ---------- Wischen nach links ---------- */
   let open = null;
-  const LABEL = { extradel: 'Löschen', shophide: 'Entfernen' };
+  const LABEL = { extradel: 'Löschen', shophide: 'Entfernen', dayrm: 'Entfernen' };
 
   function actsFor(row) {
     let b = row.querySelector(':scope > .swipe-act');
@@ -29,17 +29,22 @@
       b.dataset.act = row.dataset.swipe;
       if (row.dataset.i !== undefined) b.dataset.i = row.dataset.i;
       if (row.dataset.k !== undefined) b.dataset.k = row.dataset.k;
+      if (row.dataset.date !== undefined) b.dataset.date = row.dataset.date;
       b.innerHTML = '<span>' + (LABEL[row.dataset.swipe] || 'Löschen') + '</span>';
       row.appendChild(b);
     }
     return b;
   }
+  /* „Nur ganz durchwischen“ (Plan): erst ab 70 % der Breite, kein halbes Aufdecken */
+  const fullAt = row => row.dataset.swipeFull ? 0.7 : 0.6;
   function setX(row, x, anim) {
     row.classList.toggle('sw-anim', !!anim);
     row.style.setProperty('--sx', x + 'px');
     const b = actsFor(row);
     b.style.width = Math.max(0, -x) + 'px';
-    b.classList.toggle('full', -x > row.offsetWidth * 0.6);
+    const full = -x > row.offsetWidth * fullAt(row);
+    if (full && !b.classList.contains('full') && row.dataset.swipeFull) tick();
+    b.classList.toggle('full', full);
   }
   function close(row, anim) {
     if (!row) return;
@@ -90,10 +95,10 @@
     if (g.mode === 'swipe') {
       const row = g.row, x = Math.min(0, g.x - g.x0), w = row.offsetWidth;
       blockUntil = Date.now() + 450;
-      if (!cancel && -x > w * 0.6) {
+      if (!cancel && -x > w * fullAt(row)) {
         setX(row, -w, true); seen(); tick();
         setTimeout(() => { blockUntil = 0; actsFor(row).click(); }, 220);
-      } else if (!cancel && -x > 44) {
+      } else if (!cancel && -x > 44 && !row.dataset.swipeFull) {
         setX(row, -ACT_W, true); open = row; seen();
       } else close(row);
     } else if (g.mode === 'drag') endDrag(cancel);

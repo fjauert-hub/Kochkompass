@@ -217,13 +217,14 @@ const KK = (() => {
     const month = new Date(startDate).getMonth() + 1;
     const dayOf = k => isoDay(Date.parse(startDate + 'T12:00:00') + k * DAY);
     const taken = d => out.some(p => p.date === d) || out.some(p => p.days === 2 && isoDay(Date.parse(p.date + 'T12:00:00') + DAY) === d);
-    let batches = out.filter(p => p.days === 2 && p.date >= startDate).length;
+    let batches = out.filter(p => (p.days === 2 || p.left) && p.date >= startDate).length;
     const maxBatch = Math.max(1, Math.floor(count / 3.5));
     for (let k = 0; k < count; k++) {
       const date = dayOf(k);
       if (taken(date)) continue;
       /* nicht zwei Mal hintereinander „für 2 Tage“ – sonst gibt es ständig Reste */
-      const afterBatch = out.some(p => p.days === 2 && p.date === isoDay(Date.parse(date + 'T12:00:00') - 2 * DAY));
+      const afterBatch = out.some(p => p.days === 2 && p.date === isoDay(Date.parse(date + 'T12:00:00') - 2 * DAY)) ||
+        out.some(p => p.left && p.date === isoDay(Date.parse(date + 'T12:00:00') - DAY));   /* selbst eingetragenes Resteessen */
       const wantBatch = !!(opts && opts.batch) && k < count - 1 && !taken(dayOf(k + 1)) && batches < maxBatch && !afterBatch &&
         [1, 2, 3, 4, 5].indexOf(new Date(dayOf(k + 1) + 'T12:00:00').getDay()) >= 0;   /* Reste lieber an Arbeitstagen */
       const wd = new Date(date + 'T12:00:00').getDay();

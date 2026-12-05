@@ -36,11 +36,18 @@ const month = () => new Date().getMonth() + 1;
 const rec = id => KK.byId(S, id);
 
 let toastTimer = null;
-function toast(msg) {
+function toast(msg, label, fn) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  const hide = () => { clearTimeout(toastTimer); t.classList.remove('show'); toastTimer = setTimeout(() => { t.hidden = true; }, 350); };
+  if (label && fn) {
+    const b = document.createElement('button');
+    b.className = 'toast-act'; b.textContent = label;
+    b.addEventListener('click', e => { e.stopPropagation(); hide(); fn(); });
+    t.appendChild(b);
+  }
   requestAnimationFrame(() => t.classList.add('show'));
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.classList.remove('show'); toastTimer = setTimeout(() => { t.hidden = true; }, 350); }, 2600);
+  toastTimer = setTimeout(hide, label ? 5000 : 2600);
 }
 const dateLabel = iso => {
   const t = today(), d = KK.daysBetween(t, iso);
@@ -101,7 +108,9 @@ function renderToday() {
   const planned = S.plan.find(p => p.date === t && !p.done && p.rid);
   const todayInfo = dayInfo(t);
   let h = '';
-  if (todayInfo.type === 'left') {
+  if (todayInfo.type === 'left' && !todayInfo.r) {
+    h += '<div class="banner calm"><div class="eyebrow">' + ic('undo') + 'Heute Resteessen</div><div class="meta" style="margin-top:4px">Laut Plan wird heute der Kühlschrank geleert. Unten gibt es trotzdem Ideen.</div></div>';
+  } else if (todayInfo.type === 'left') {
     h += '<div class="banner"><div class="eyebrow">' + ic('undo') + 'Heute gibt es Reste</div><div class="row" style="margin-top:6px"><div class="grow"><b>' + todayInfo.r.emoji + ' ' + esc(todayInfo.r.name) +
       '</b></div><button data-act="open" data-id="' + todayInfo.r.id + '">' + ic('book') + 'Rezept</button></div></div>';
   } else if (todayInfo.type === 'free') {
@@ -139,17 +148,26 @@ const planDays = () => S.prefs.planDays || 7;
 const wdShort = iso => new Intl.DateTimeFormat('de-DE', { weekday: 'short' }).format(new Date(iso + 'T12:00:00')).replace('.', '');
 const dateLong = iso => new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso + 'T12:00:00'));
 function dayInfo(date) {
-  const p = S.plan.find(x => x.date === date && (x.free || rec(x.rid)));
-  if (p) return p.free ? { type: 'free', p } : { type: 'dish', p, r: rec(p.rid) };
-  const y = S.plan.find(x => x.date === addDays(date, -1) && x.days === 2 && rec(x.rid));
-  if (y) return { type: 'left', p: y, r: rec(y.rid) };
+  const p = S.plan.find(x => x.date === date && (x.free || x.left || rec(x.rid)));
+  const y = S.plan.find(x => x.date === addDays(date, -1) && x.rid && rec(x.rid));
+  if (p && p.free) return { type: 'free', p };
+  /* Resteessen selbst eingetragen: Reste vom Vortag, sonst einfach „Kühlschrank leeren“ */
+  if (p && p.left) return y ? { type: 'left', p: y, r: rec(y.rid), e: p } : { type: 'left', p, r: null, e: p };
+  if (p) return { type: 'dish', p, r: rec(p.rid) };
+  if (y && y.days === 2) return { type: 'left', p: y, r: rec(y.rid) };
   return { type: 'empty' };
 }
 /* Nach Verschieben/Ändern: „2 Tage“ zurücknehmen, wenn der Folgetag inzwischen belegt ist */
 function fixBatches() {
   const msgs = [];
+  /* Resteessen eingetragen → am Vortag doppelt kochen */
+  S.plan.forEach(e => {
+    if (!e.left) return;
+    const y = S.plan.find(x => x.date === addDays(e.date, -1) && x.rid && rec(x.rid));
+    if (y) y.days = 2;
+  });
   S.plan.forEach(p => {
-    if (p.days === 2 && S.plan.some(x => x !== p && x.date === addDays(p.date, 1))) { p.days = 1; const r = rec(p.rid); if (r) msgs.push(r.name); }
+    if (p.days === 2 && S.plan.some(x => x !== p && !x.left && x.date === addDays(p.date, 1))) { p.days = 1; const r = rec(p.rid); if (r) msgs.push(r.name); }
   });
   return msgs;
 }
@@ -196,6 +214,9 @@ function renderPlan() {
         (x.p.days === 2 ? ' · <span class="tag2">' + ic('undo') + 'für 2 Tage</span>' : '') + (x.p.locked && !done ? ' · <span class="lockmark" aria-label="Festgehalten">' + ic('lock') + '</span>' : '') + (done ? ' · gekocht' : '') + '</div></div>';
       acts = done ? '<button class="ibtn" data-act="rate" data-id="' + x.r.id + '" aria-label="Bewerten">' + ic('star') + '</button>'
         : '<button class="ibtn" data-act="swap" data-date="' + x.d + '" aria-label="Anderes Gericht">' + ic('dice') + '</button><button class="ibtn neutral" data-act="daymenu" data-date="' + x.d + '" aria-label="Mehr">' + ic('more') + '</button>';
+    } else if (x.type === 'left' && !x.r) {
+      mid = '<div class="grow" data-act="daymenu" data-date="' + x.d + '"><div class="t">' + ic('undo') + ' Resteessen</div><div class="meta">Kühlschrank leeren · nichts zu kochen</div></div>';
+      acts = '<button class="ibtn neutral" data-act="daymenu" data-date="' + x.d + '" aria-label="Mehr">' + ic('more') + '</button>';
     } else if (x.type === 'left') {
       mid = '<div class="grow" data-act="open" data-id="' + x.r.id + '"><div class="t">' + ic('undo') + ' Reste: ' + esc(x.r.name) + '</div><div class="meta">Vom Vortag · nichts zu kochen</div></div>';
       acts = '<button class="ibtn neutral" data-act="daymenu" data-date="' + x.d + '" aria-label="Mehr">' + ic('more') + '</button>';
@@ -206,13 +227,14 @@ function renderPlan() {
       mid = '<div class="grow" data-act="daymenu" data-date="' + x.d + '"><div class="t">Noch nichts geplant</div><div class="meta">Vorschlag holen, selbst wählen oder frei lassen</div></div>';
       acts = '<button class="ibtn" data-act="dayfill" data-date="' + x.d + '" aria-label="Vorschlag für diesen Tag">' + ic('sparkles') + '</button><button class="ibtn neutral" data-act="daymenu" data-date="' + x.d + '" aria-label="Mehr">' + ic('more') + '</button>';
     }
-    return '<div class="prow ptype-' + x.type + (isT && !done ? ' today' : '') + (done ? ' done' : '') + '" data-pday="' + x.d + '"' + (x.type === 'dish' && !done ? ' data-drag="p"' : '') + '>' +
+    return '<div class="prow ptype-' + x.type + (isT && !done ? ' today' : '') + (done ? ' done' : '') + '" data-pday="' + x.d + '"' + (x.type === 'dish' && !done ? ' data-drag="p"' : '') +
+      (x.type !== 'empty' && !done ? ' data-swipe="dayrm" data-swipe-full="1" data-date="' + x.d + '"' : '') + '>' +
       '<div class="pdate"><b>' + esc(when) + '</b><span>' + new Date(x.d + 'T12:00:00').getDate() + '</span></div>' + mid + '<div class="prow-acts">' + acts + '</div></div>';
   };
   const wk1 = days.filter(x => KK.daysBetween(t, x.d) <= 6), wk2 = days.filter(x => KK.daysBetween(t, x.d) > 6);
   h += (wk2.length ? '<h2>Diese Woche</h2>' : '<h2>Tag für Tag</h2>') + '<div class="list plist">' + wk1.map(row).join('') + '</div>';
   if (wk2.length) h += '<h2>Danach</h2><div class="list plist">' + wk2.map(row).join('') + '</div>';
-  if (cookDays.length > 1 && !localStorage.getItem('kk.planDragSeen')) h += '<div class="hint" style="margin:-2px 16px 12px">Tipp: Gericht gedrückt halten und auf einen anderen Tag ziehen, um Tage zu tauschen.</div>';
+  if (cookDays.length > 1 && !localStorage.getItem('kk.planDragSeen')) h += '<div class="hint" style="margin:-2px 16px 12px">Tipp: Gericht gedrückt halten und auf einen anderen Tag ziehen, um Tage zu tauschen. Ganz nach links wischen entfernt es.</div>';
   const past = S.plan.filter(p => p.done && p.date < t && rec(p.rid)).sort((a, b) => b.date.localeCompare(a.date));
   if (past.length) h += '<h2>Zuletzt gekocht</h2><div class="list">' + past.map(p => { const r = rec(p.rid);
     return '<div class="item" data-act="open" data-id="' + r.id + '"><div class="e">' + r.emoji + '</div><div class="grow"><div class="t">' + esc(r.name) + '</div><div class="meta">' + esc(dateLabel(p.date)) + '</div></div>' +
@@ -223,7 +245,7 @@ function renderPlan() {
 /* Leere Tage füllen (all = auch nicht festgehaltene Gerichte neu würfeln) */
 function genPlan(all) {
   const t = today(), n = planDays();
-  const keep = S.plan.filter(p => p.done || p.free || p.locked || p.date < t || (!all && p.rid));
+  const keep = S.plan.filter(p => p.done || p.free || p.left || p.locked || p.date < t || (!all && p.rid));
   S.plan = KK.genPlan(S, n, t, keep, { batch: S.prefs.batch !== false });
   if (all) { S.shop.checked = {}; S.shop.hide = {}; S.shop.reset = Date.now(); }
   planChanged();
@@ -263,7 +285,7 @@ function swapDay(date) {
 function movePlan(from, to) {
   if (from === to) return;
   const a = S.plan.find(p => p.date === from && !p.done && (p.rid || p.free));
-  const b = S.plan.find(p => p.date === to && !p.done && (p.rid || p.free));
+  const b = S.plan.find(p => p.date === to && !p.done && (p.rid || p.free || p.left));
   if (!a) return;
   if (dayInfo(to).type === 'left') { const src = dayInfo(to).p; src.days = 1; }
   a.date = to;
@@ -275,6 +297,16 @@ function movePlan(from, to) {
   toast(lost.length ? 'Getauscht · ' + lost[0] + ' nur noch für 1 Tag' : 'Getauscht: ' + wdShort(from) + ' ↔ ' + wdShort(to));
 }
 
+/* Tag leeren (Wischen oder Menü), mit „Rückgängig“ */
+function removeDay(d) {
+  const before = JSON.parse(JSON.stringify(S.plan)), info = dayInfo(d);
+  if (info.type === 'empty') return;
+  let what = info.type === 'dish' ? info.r.name : info.type === 'free' ? 'Freier Tag' : 'Resteessen';
+  if (info.type === 'left' && info.r) info.p.days = 1;   /* Vortag nur noch einfach kochen */
+  S.plan = S.plan.filter(x => x.date !== d || x.done);
+  planChanged();
+  toast(what + ' entfernt', 'Rückgängig', () => { S.plan = before; planChanged(); toast('Wiederhergestellt'); });
+}
 function menuItem(act, icon, label, extra, cls) {
   return '<div class="item menu-item' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" ' + (extra || '') + '><span class="mi">' + ic(icon) + '</span><div class="grow t">' + label + '</div></div>';
 }
@@ -292,7 +324,12 @@ function openDayMenu(date) {
       menuItem('lock', x.p.locked ? 'lockOpen' : 'lock', x.p.locked ? 'Nicht mehr festhalten' : 'Festhalten (bleibt beim Neu-Würfeln)', dd) +
       menuItem('daymove', 'swap', 'Mit anderem Tag tauschen', dd) +
       menuItem('dayfree', 'moon', 'Kein Kochen an diesem Tag', dd) +
-      menuItem('rmplan', 'trash', 'Aus dem Plan entfernen', dd, 'danger');
+      menuItem('dayrm', 'trash', 'Aus dem Plan entfernen', dd, 'danger');
+  } else if (x.type === 'left' && !x.r) {
+    sub = 'Resteessen';
+    items = menuItem('dayfill', 'sparkles', 'Doch etwas vorschlagen', dd) + menuItem('daypick', 'search', 'Gericht selbst auswählen', dd) +
+      menuItem('daymove', 'swap', 'Mit anderem Tag tauschen', dd) + menuItem('dayfree', 'moon', 'Kein Kochen an diesem Tag', dd) +
+      menuItem('dayrm', 'xmark', 'Resteessen aufheben', dd, 'danger');
   } else if (x.type === 'left') {
     sub = 'Reste: ' + esc(x.r.name);
     items = menuItem('open', 'book', 'Rezept ansehen', 'data-id="' + x.r.id + '"') +
@@ -303,7 +340,11 @@ function openDayMenu(date) {
     items = menuItem('dayfill', 'sparkles', 'Doch etwas vorschlagen', dd) + menuItem('daypick', 'search', 'Gericht selbst auswählen', dd) +
       menuItem('daymove', 'swap', 'Mit anderem Tag tauschen', dd) + menuItem('dayclear', 'xmark', 'Freien Tag aufheben', dd);
   } else {
+    const y = dayInfo(addDays(date, -1));
+    const leftMeta = y.type === 'dish' ? y.r.emoji + ' ' + esc(y.r.name) + ' wird am Vortag doppelt gekocht'
+      : y.type === 'empty' ? 'Was du am Vortag einplanst, wird doppelt gekocht' : 'Kühlschrank leeren, nichts kochen';
     items = menuItem('dayfill', 'sparkles', 'Vorschlag für diesen Tag', dd) + menuItem('daypick', 'search', 'Gericht selbst auswählen', dd) +
+      menuItem('dayleft', 'undo', 'Resteessen vom Vortag<span class="meta" style="display:block">' + leftMeta + '</span>', dd) +
       menuItem('dayfree', 'moon', 'Kein Kochen an diesem Tag', dd);
   }
   openSheet(CLOSE + '<div class="stitle">' + esc(dateLong(date)) + '</div><div class="meta" style="font-size:15px">' + sub + '</div><div class="list" style="margin-top:16px">' + items + '</div>');
@@ -312,7 +353,7 @@ function openMoveMenu(date) {
   const n = Math.max(planDays(), 7), t = today();
   const opts = Array.from({ length: n }, (_, i) => addDays(t, i)).filter(d => d !== date).map(d => {
     const x = dayInfo(d);
-    const what = x.type === 'dish' ? x.r.emoji + ' ' + esc(x.r.name) : x.type === 'free' ? 'Kein Kochen' : x.type === 'left' ? 'Reste: ' + esc(x.r.name) : 'Noch frei';
+    const what = x.type === 'dish' ? x.r.emoji + ' ' + esc(x.r.name) : x.type === 'free' ? 'Kein Kochen' : x.type === 'left' ? (x.r ? 'Reste: ' + esc(x.r.name) : 'Resteessen') : 'Noch frei';
     return '<div class="item" data-act="daymoveto" data-date="' + date + '" data-v="' + d + '"><div class="grow"><div class="t">' + esc(dateLong(d)) + '</div><div class="meta">' + what + '</div></div><span class="chev">' + ic('chevRight') + '</span></div>';
   }).join('');
   openSheet(CLOSE + '<div class="stitle">Tauschen mit …</div><div class="meta" style="font-size:15px">' + esc(dateLong(date)) + '</div><div class="list" style="margin-top:16px">' + opts + '</div>');
@@ -333,7 +374,7 @@ function shopText(sl) {
 function renderShop() {
   const sl = KK.shoppingList(S);
   const open = sl.groups.reduce((n, g) => n + g.items.filter(i => !i.checked).length, 0);
-  let h = '<div class="card"><div class="row"><div class="grow"><b>Einkaufsliste</b><div class="meta">' + S.plan.filter(p => !p.done && !p.shopped).length + ' Gerichte auf der Liste · ' + open + ' offen' + (sl.home.some(i => !i.confirmed) ? ' · ' + sl.home.filter(i => !i.confirmed).length + ' im Vorrat prüfen' : '') + '</div></div>' +
+  let h = '<div class="card"><div class="row"><div class="grow"><b>Einkaufsliste</b><div class="meta">' + S.plan.filter(p => !p.done && !p.shopped && p.rid).length + ' Gerichte auf der Liste · ' + open + ' offen' + (sl.home.some(i => !i.confirmed) ? ' · ' + sl.home.filter(i => !i.confirmed).length + ' im Vorrat prüfen' : '') + '</div></div>' +
     '<button class="ibtn" data-act="shopshare" aria-label="Teilen">' + ic('share') + '</button></div>' +
     '<div class="row" style="margin-top:12px;gap:8px"><button class="btn small grow" data-act="shopdone">Abgehakte entfernen</button><button class="btn small danger grow" data-act="shopclear">Liste leeren</button></div></div>';
   h += '<div class="row" style="margin:12px auto 4px"><input type="text" id="extraIn" placeholder="Etwas hinzufügen …" class="grow" enterkeyhint="done" style="background:var(--bg2)"><button class="ibtn on" data-act="extraadd" aria-label="Hinzufügen" style="width:44px;height:44px;font-size:20px">' + ic('plus') + '</button></div>';
@@ -858,6 +899,17 @@ document.addEventListener('click', e => {
       planChanged(); toast(wdShort(d) + ': kein Kochen');
       break;
     }
+    case 'dayleft': {
+      if (inSheet) closeSheetQuiet();
+      S.plan = S.plan.filter(x => x.date !== d || x.done);
+      S.plan.push({ date: d, left: true });
+      S.plan.sort((x, y) => x.date.localeCompare(y.date));
+      planChanged();
+      const y = dayInfo(addDays(d, -1));
+      toast(y.type === 'dish' ? wdShort(d) + ': Reste von ' + y.r.name : wdShort(d) + ': Resteessen');
+      break;
+    }
+    case 'dayrm': if (inSheet) closeSheetQuiet(); removeDay(d); break;
     case 'dayclear': if (inSheet) closeSheetQuiet(); S.plan = S.plan.filter(x => !(x.date === d && x.free)); planChanged(); break;
     case 'daydays': {
       if (inSheet) closeSheetQuiet();
@@ -868,7 +920,7 @@ document.addEventListener('click', e => {
         S.plan = S.plan.filter(x => x.date !== nd || x.done);
         p.days = 2; p.locked = true;
         toast('Doppelt kochen, ' + wdShort(nd) + ' gibt es Reste');
-      } else { p.days = 1; toast('Nur für 1 Tag'); }
+      } else { p.days = 1; S.plan = S.plan.filter(x => !(x.left && x.date === addDays(d, 1))); toast('Nur für 1 Tag'); }
       planChanged();
       break;
     }
