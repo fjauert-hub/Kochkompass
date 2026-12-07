@@ -707,3 +707,16 @@ body.dragging-item .list[data-cat] { transition: box-shadow 0.2s, transform 0.2s
 .check-banner .t { font-weight: 600; }
 .ok-mark { display: inline-flex; align-items: center; gap: 3px; color: var(--green, #34c759); font-size: 14px; font-weight: 600; margin-right: 4px; }
 .pantry-cat { font-size: 13px; font-weight: 600; color: var(--label2); margin: 14px 6px 6px; }
+
+/* Sheets mit Suchfeld oben verankern: feste Höhe, damit bei wenigen Treffern nichts nach unten hinter die Tastatur rutscht */
+#sheet .panel:has(input[type="search"]) { min-height: 88dvh; }
+#sheet.modal .panel:has(input[type="search"]), #sheet.modal.tall .panel { min-height: min(860px, calc(100dvh - 48px)); }
+
+/* Reste verwerten */
+.restbar { padding: 14px 16px; }
+.restbar .row { display: flex; align-items: center; gap: 10px; }
+.restbar .chips { margin-top: 10px; }
+.chip.static { pointer-events: none; }
+.need { font-size: 14px; margin-top: 6px; color: var(--label2); line-height: 1.35; display: flex; gap: 6px; }
+.need .ic { margin-top: 2px; flex: none; }
+.need.ok { color: var(--green, #34c759); }

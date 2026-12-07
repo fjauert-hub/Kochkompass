@@ -30,7 +30,14 @@ function save() {
 }
 KK.applyPriors(S);
 
-const UI = { tab: 'today', meal: 'dinner', quick: false, seed: 0, seen: [], shown: [], q: '', filter: 'all', showAll: false, detail: null, portions: 2 };
+const UI = { tab: 'today', meal: 'dinner', quick: false, seed: 0, seen: [], shown: [], q: '', filter: 'all', showAll: false, detail: null, portions: 2, useup: false, useN: 6 };
+/* „Heute verzichten auf …“ (nur auf diesem Gerät, bleibt bis man es ändert) */
+UI.avoid = (() => { try { const a = JSON.parse(localStorage.getItem('kk.avoid') || 'null'); if (a && Array.isArray(a.flags) && Array.isArray(a.ids)) return a; } catch (e) { /* egal */ } return { flags: [], ids: [] }; })();
+function saveAvoid() { try { localStorage.setItem('kk.avoid', JSON.stringify(UI.avoid)); } catch (e) { /* privat */ } }
+function avoidLabel() {
+  const a = UI.avoid, parts = a.flags.map(f => (KK.AVOID.find(x => x[0] === f) || [f, f])[1]).concat(a.ids.map(id => KK.ing(id).name.replace(/ \(.*\)/, '')));
+  return parts.length ? 'Ohne ' + (parts.length > 2 ? parts.slice(0, 2).join(', ') + ' +' + (parts.length - 2) : parts.join(', ')) : '';
+}
 const today = () => KK.isoDay(Date.now());
 const month = () => new Date().getMonth() + 1;
 const rec = id => KK.byId(S, id);
@@ -112,7 +119,7 @@ function setSheet(html) { const p = $('#sheet .panel'), y = p.scrollTop; $('#she
 function ctxToday() {
   const wd = new Date().getDay(), weekday = wd >= 1 && wd <= 5;
   return { today: today(), month: month(), meal: UI.meal, seed: String(UI.seed), exclude: UI.seen,
-    maxMin: UI.quick ? 25 : (UI.meal === 'dinner' && weekday ? S.prefs.maxWeek : 0), athome: S.athome };
+    maxMin: UI.quick ? 25 : (UI.meal === 'dinner' && weekday ? S.prefs.maxWeek : 0), athome: S.athome, avoid: UI.avoid };
 }
 
 function sugCard(x) {
@@ -125,6 +132,29 @@ function sugCard(x) {
     '<div class="acts"><button data-act="dislike" data-id="' + r.id + '" aria-label="Nicht heute">' + ic('thumbDown') + '</button><button data-act="like" data-id="' + r.id + '" aria-label="Gefällt mir">' + ic('thumbUp') + '</button>' +
     '<button class="p" data-act="addplan" data-id="' + r.id + '">' + ic('calendar') + 'In den Plan</button></div></div></div>';
 }
+
+/* Karte im Modus „Reste verwerten“: wie viele Reste, was verwertet wird, was noch fehlt */
+function restCard(x) {
+  const r = x.r, nm = id => KK.ing(id).name.replace(/ \(.*\)/, '');
+  return '<div class="card sug" data-id="' + r.id + '"><div class="hero" style="background:' + heroBg(r.cuisine) + '" data-act="open" data-id="' + r.id + '">' +
+    '<span>' + r.emoji + '</span><span class="match">' + x.used.length + ' von ' + S.athome.length + ' Resten</span></div><div class="body">' +
+    '<h3 data-act="open" data-id="' + r.id + '">' + esc(r.name) + '</h3>' +
+    '<div class="meta">' + ic('clock') + ' ' + r.minutes + ' Min. · ' + esc(KK.cap(r.cuisine)) + ' · ' + KK.MEALS[r.meal] + '</div>' +
+    '<div class="why">' + ic('basket') + '<span>Verwertet: ' + esc(x.used.map(u => nm(u.rest) + (u.rest !== u.ing ? ' (statt ' + nm(u.ing) + ')' : '')).join(', ')) + '</span></div>' +
+    '<div class="need' + (x.missing.length ? '' : ' ok') + '">' + (x.missing.length ? ic('cart') + '<span>Dazu brauchst du: ' + esc(x.missing.map(nm).join(', ')) + '</span>' : ic('check') + '<span>Alles andere hast du da</span>') + '</div>' +
+    '<div class="acts"><button data-act="dislike" data-id="' + r.id + '" aria-label="Nicht heute">' + ic('thumbDown') + '</button><button data-act="like" data-id="' + r.id + '" aria-label="Gefällt mir">' + ic('thumbUp') + '</button>' +
+    '<button class="p" data-act="addplan" data-id="' + r.id + '">' + ic('calendar') + 'In den Plan</button></div></div></div>';
+}
+
+function openAvoid() {
+  const a = UI.avoid, chip = (on, act, v, label) => '<button class="chip bad ' + (on ? 'on' : '') + '" data-act="' + act + '" data-v="' + esc(v) + '">' + esc(label) + '</button>';
+  setOrOpen(CLOSE + '<div class="stitle">Verzichten</div><p class="meta" style="margin:6px 0 14px;line-height:1.4">Gilt für die Vorschläge auf „Heute“, bis du es wieder änderst. Deine festen Einstellungen unter „Ich“ bleiben, wie sie sind.</p>' +
+    '<h2>Heute ohne</h2><div class="chips">' + KK.AVOID.map(x => chip(a.flags.indexOf(x[0]) >= 0, 'avflag', x[0], x[1])).join('') + '</div>' +
+    '<h2>Bestimmte Zutaten</h2><div class="chips">' + a.ids.map(id => chip(true, 'avid', id, KK.ing(id).name.replace(/ \(.*\)/, ''))).join('') +
+    '<button class="chip" data-act="avmore">' + ic('plus') + 'Zutat wählen</button></div>' +
+    '<div class="row" style="gap:10px;margin-top:22px">' + (a.flags.length || a.ids.length ? '<button class="btn" data-act="avclear">Alles zurücksetzen</button>' : '') + '<button class="btn primary" data-act="close">Fertig</button></div>');
+}
+function setOrOpen(html) { if (!$('#sheet').hidden && $('#sheet').classList.contains('open')) setSheet(html); else openSheet(html); }
 
 function renderToday() {
   const t = today();
@@ -147,15 +177,30 @@ function renderToday() {
     '<button data-act="meal" data-v="breakfast" class="' + (UI.meal === 'breakfast' ? 'on' : '') + '">Frühstück</button>' +
     '<button data-act="meal" data-v="dessert" class="' + (UI.meal === 'dessert' ? 'on' : '') + '">Nachtisch</button></div>';
   h += '<div class="chips chips-scroll" style="margin-bottom:14px"><button class="chip ' + (UI.quick ? 'on' : '') + '" data-act="quick">' + ic('bolt') + 'Schnell (bis 25 Min.)</button>' +
-    '<button class="chip ' + (S.athome.length ? 'on' : '') + '" data-act="athome">' + ic('basket') + 'Reste' + (S.athome.length ? ' (' + S.athome.length + ')' : '') + '</button>' +
+    '<button class="chip ' + (UI.useup && S.athome.length ? 'on' : '') + '" data-act="restmode">' + ic('basket') + 'Reste verwerten' + (S.athome.length ? ' (' + S.athome.length + ')' : '') + '</button>' +
+    '<button class="chip ' + (avoidLabel() ? 'on' : '') + '" data-act="avoid">' + ic('leaf') + esc(avoidLabel() || 'Verzichten') + '</button>' +
     '<button class="chip" data-act="surprise">' + ic('dice') + 'Überrasch mich</button></div>';
+  if (UI.useup && S.athome.length) {
+    const nm = id => KK.ing(id).name.replace(/ \(.*\)/, '');
+    const res = KK.useUpPick(S, ctxToday(), UI.useN), more = KK.useUp(S, ctxToday()).length > res.length;
+    const unused = S.athome.filter(id => !res.some(x => x.used.some(u => u.rest === id)));
+    h += '<div class="card restbar"><div class="row"><div class="grow"><b>Deine Reste</b><div class="meta">Sortiert nach: möglichst viele Reste, möglichst wenig einkaufen</div></div><button class="btn small" data-act="athome">' + ic('pencil') + 'Ändern</button></div>' +
+      '<div class="chips">' + S.athome.map(id => '<span class="chip on static">' + esc(nm(id)) + '</span>').join('') + '</div></div>';
+    UI.shown = res.map(x => x.r.id);
+    if (!res.length) h += '<div class="empty">Kein Gericht passt zu diesen Resten.<br><small>' + (avoidLabel() ? 'Vielleicht liegt es an „' + esc(avoidLabel()) + '“. ' : '') + 'Mit weniger oder anderen Resten klappt es eher.</small></div>';
+    else h += '<div class="sugs">' + res.map(restCard).join('') + '</div>';
+    if (unused.length && res.length) h += '<div class="hint">Für ' + esc(unused.map(nm).join(', ')) + ' ist hier kein Gericht dabei.</div>';
+    if (more) h += '<button class="btn" data-act="restmore">' + ic('plus') + 'Mehr Gerichte</button>';
+    $('#main').innerHTML = h;
+    return;
+  }
   const list = KK.suggest(S, ctxToday(), 5);
   UI.shown = list.map(x => x.r.id);
   if (!list.length) {
     const why = {};
     KK.all(S).filter(r => UI.meal === 'breakfast' || UI.meal === 'dessert' ? r.meal === UI.meal : (r.meal !== 'breakfast' && r.meal !== 'dessert')).forEach(r => { const x = KK.excluded(r, S.prefs, month()); if (x) why[x] = (why[x] || 0) + 1; });
     const top = Object.keys(why).sort((x, y) => why[y] - why[x]).slice(0, 3).map(k => why[k] + '× ' + ({ 'Diät': 'wegen Ernährung', 'Laktose': 'wegen Laktose', 'Gluten': 'wegen Gluten', 'Nüsse': 'wegen Nüssen', 'Abneigung': 'wegen „Das mag ich nicht“', 'Saison': 'außerhalb der Saison' }[k] || k));
-    h += '<div class="empty">Keine passenden Rezepte gefunden.' + (top.length ? '<br><small>Aussortiert: ' + esc(top.join(', ')) + '. Unter „Ich“ kannst du die Filter anpassen.</small>' : (S.snooze && Object.keys(S.snooze).length ? '' : '<br><small>Lockere die Filter unter „Ich“.</small>')) + '</div>';
+    h += '<div class="empty">Keine passenden Rezepte gefunden.' + (avoidLabel() ? '<br><small>Aktiv: „' + esc(avoidLabel()) + '“ – oben antippen zum Ändern.</small>' : '') + (top.length ? '<br><small>Aussortiert: ' + esc(top.join(', ')) + '. Unter „Ich“ kannst du die Filter anpassen.</small>' : (S.snooze && Object.keys(S.snooze).length ? '' : '<br><small>Lockere die Filter unter „Ich“.</small>')) + '</div>';
   }
   if (list.length) h += '<div class="sugs">' + list.map(sugCard).join('') + '</div>';
   h += '<button class="btn" data-act="reseed">' + ic('sync') + 'Andere Vorschläge</button>';
@@ -878,7 +923,7 @@ function renderMe() {
   const nav = keys => '<div class="list me-nav">' + keys.map(k => { const pg = ME_PAGES[k];
     return '<div class="item" data-act="mepage" data-v="' + k + '"><span class="me-tile" style="--c:' + pg[2] + '">' + ic(pg[1]) + '</span><div class="grow t">' + esc(pg[0]) + '</div><span class="me-val">' + esc(meValue(k)) + '</span><span class="chev">' + ic('chevRight') + '</span></div>'; }).join('') + '</div>';
   h += '<h2>Einstellungen</h2>' + nav(['food', 'cook', 'shop', 'pantry']) + nav(['history', 'sync']);
-  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v28 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v29 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 
@@ -1087,7 +1132,16 @@ document.addEventListener('click', e => {
     case 'meal': UI.meal = v; UI.seen = []; render(); break;
     case 'quick': UI.quick = !UI.quick; UI.seen = []; render(); break;
     case 'reseed': UI.seen = UI.seen.concat(UI.shown).slice(-60); UI.seed++; render(); break;
-    case 'athome': openPicker('Was hast du noch da?', S.athome, sel => { S.athome = sel; save(); render(); }); break;
+    case 'athome': openPicker('Was hast du noch da?', S.athome, sel => { S.athome = sel; if (sel.length && UI.tab === 'today') UI.useup = true; UI.useN = 6; save(); render(); }); break;
+    case 'restmode':
+      if (!S.athome.length) { openPicker('Was hast du noch da?', S.athome, sel => { S.athome = sel; UI.useup = !!sel.length; UI.useN = 6; save(); render(); }); break; }
+      UI.useup = !UI.useup; UI.useN = 6; render(); $('#main').scrollTop = 0; break;
+    case 'restmore': UI.useN += 6; render(); break;
+    case 'avoid': openAvoid(); break;
+    case 'avflag': toggle(UI.avoid.flags, v); saveAvoid(); openAvoid(); render(); break;
+    case 'avid': UI.avoid.ids = UI.avoid.ids.filter(x => x !== v); saveAvoid(); openAvoid(); render(); break;
+    case 'avclear': UI.avoid = { flags: [], ids: [] }; saveAvoid(); openAvoid(); render(); break;
+    case 'avmore': openPicker('Worauf verzichten?', UI.avoid.ids, sel => { UI.avoid.ids = sel; saveAvoid(); render(); setTimeout(openAvoid, 450); }, true); break;
     case 'surprise': {
       const l = KK.suggest(S, ctxToday(), 8);
       if (l.length) openRecipe(l[Math.floor(Math.random() * l.length)].r.id); break;

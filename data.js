@@ -212,6 +212,123 @@ haselnussaufstrich|Nuss-Nougat-Creme|backen|nd
 puddingpulver|Vanille-Puddingpulver|backen
 apfelmus|Apfelmus|konserve
 ananas_dose|Ananas (Dose)|konserve
+spitzkohl|Spitzkohl|obst
+wirsing|Wirsing|obst
+grünkohl|Grünkohl|obst
+chinakohl|Chinakohl|obst
+mangold|Mangold|obst
+feldsalat|Feldsalat|obst
+eisbergsalat|Eisbergsalat|obst
+romanasalat|Romanasalat|obst
+kresse|Kresse|obst
+pastinaken|Pastinaken|obst
+petersilienwurzel|Petersilienwurzel|obst
+knollensellerie|Knollensellerie|obst
+steckrübe|Steckrübe|obst
+rote_zwiebeln|Rote Zwiebeln|obst
+schalotten|Schalotten|obst
+grüne_bohnen|Grüne Bohnen|obst
+zuckerschoten|Zuckerschoten|obst
+chili|Chilischoten|obst
+kräuterseitlinge|Kräuterseitlinge|obst
+pfifferlinge|Pfifferlinge|obst
+birnen|Birnen|obst
+trauben|Weintrauben|obst
+kiwi|Kiwis|obst
+pflaumen|Pflaumen / Zwetschgen|obst
+erdbeeren|Erdbeeren|obst
+himbeeren|Himbeeren|obst
+heidelbeeren|Heidelbeeren|obst
+kirschen|Kirschen|obst
+pfirsiche|Pfirsiche / Nektarinen|obst
+aprikosen|Aprikosen|obst
+melone|Honigmelone|obst
+wassermelone|Wassermelone|obst
+mandarinen|Mandarinen / Clementinen|obst
+grapefruit|Grapefruit|obst
+ananas|Ananas (frisch)|obst
+granatapfel|Granatapfel|obst
+feigen|Feigen|obst
+creme_fraiche|Crème fraîche|kuehl|d
+saure_sahne|Saure Sahne|kuehl|d
+buttermilch|Buttermilch|kuehl|d
+griech_joghurt|Griechischer Joghurt|kuehl|d
+skyr|Skyr|kuehl|d
+hüttenkäse|Hüttenkäse|kuehl|d
+emmentaler|Emmentaler|kuehl|d
+bergkäse|Bergkäse|kuehl|d
+cheddar|Cheddar|kuehl|d
+ziegenkäse|Ziegenkäse|kuehl|d
+camembert|Camembert|kuehl|d
+burrata|Burrata|kuehl|d
+hafermilch|Hafermilch|kuehl
+räuchertofu|Räuchertofu|kuehl
+tempeh|Tempeh|kuehl
+schupfnudeln|Schupfnudeln|kuehl|ge
+putenbrust|Putenbrust|fleisch|m
+hack_gemischt|Hackfleisch (gemischt)|fleisch|m
+lamm|Lammfleisch|fleisch|m
+rouladen|Rinderrouladen|fleisch|m
+kassler|Kasseler|fleisch|m
+schweinebauch|Schweinebauch|fleisch|m
+chorizo|Chorizo|fleisch|m
+salami|Salami|fleisch|m
+entenbrust|Entenbrust|fleisch|m
+seelachs|Seelachsfilet|fleisch|f
+forelle|Forelle|fleisch|f
+baguette|Baguette|brot|g
+ciabatta|Ciabatta|brot|g
+vollkornbrot|Vollkornbrot|brot|g
+burgerbrötchen|Burger-Brötchen|brot|g
+laugenbrezel|Laugenbrezeln|brot|g
+knäckebrot|Knäckebrot|brot|g
+fusilli|Fusilli|trocken|g
+rigatoni|Rigatoni|trocken|g
+farfalle|Farfalle|trocken|g
+orzo|Orzo (Kritharaki)|trocken|g
+vollkornnudeln|Vollkornnudeln|trocken|g
+glasnudeln|Glasnudeln|trocken
+mie_nudeln|Mie-Nudeln|trocken|ge
+polenta|Polenta|trocken
+hirse|Hirse|trocken
+belugalinsen|Belugalinsen|trocken
+schwarze_bohnen|Schwarze Bohnen (Dose)|konserve
+getr_tomaten|Getrocknete Tomaten|konserve
+gewürzgurken|Gewürzgurken|konserve
+jalapenos|Jalapeños|konserve
+sardellen|Sardellen|konserve|f
+currypaste_grün|Grüne Currypaste|konserve
+sriracha|Sriracha|konserve
+worcester|Worcestersauce|konserve|f
+rinderbrühe|Rinderbrühe|konserve
+balsamico|Balsamico|gewuerz
+butterschmalz|Butterschmalz|gewuerz|d
+majoran|Majoran|gewuerz
+kümmel|Kümmel|gewuerz
+nelken|Nelken|gewuerz
+kardamom|Kardamom|gewuerz
+wacholder|Wacholderbeeren|gewuerz
+rauchpaprika|Rauchpaprika|gewuerz
+cayenne|Cayennepfeffer|gewuerz
+ital_kräuter|Italienische Kräuter|gewuerz
+kräuter_provence|Kräuter der Provence|gewuerz
+vanille|Vanilleschote|backen
+ahornsirup|Ahornsirup|backen
+datteln|Datteln|backen
+haselnüsse|Haselnüsse|backen|n
+pistazien|Pistazien|backen|n
+sonnenblumenkerne|Sonnenblumenkerne|backen
+kürbiskerne|Kürbiskerne|backen
+leinsamen|Leinsamen|backen
+müsli|Müsli|backen|gn
+cornflakes|Cornflakes|backen|g
+weißwein|Weißwein (zum Kochen)|getraenke
+rotwein|Rotwein (zum Kochen)|getraenke
+tk_spinat|Spinat (TK)|tiefk
+tk_beeren|Beerenmischung (TK)|tiefk
+edamame|Edamame (TK)|tiefk
+pommes|Pommes (TK)|tiefk
+fischstäbchen|Fischstäbchen (TK)|tiefk|fg
 `;
 
 const ING = {};
@@ -227,7 +344,11 @@ const BASICS = ['salz', 'pfeffer', 'öl', 'olivenöl', 'zucker', 'mehl', 'essig'
 /* Saison (Monate), nur für Bonus bei den Vorschlägen */
 const SEASON = {
   spargel: [4, 5, 6], kürbis: [9, 10, 11, 12], tomaten: [6, 7, 8, 9], cherrytomaten: [6, 7, 8, 9], zucchini: [6, 7, 8, 9],
-  aubergine: [7, 8, 9], rotkohl: [10, 11, 12, 1, 2], weißkohl: [10, 11, 12, 1, 2], kohlrabi: [5, 6, 7, 8, 9, 10], blumenkohl: [6, 7, 8, 9, 10, 11], radieschen: [4, 5, 6, 7, 8, 9], apfel: [9, 10, 11, 12, 1], rosenkohl: [10, 11, 12, 1, 2], rhabarber: [4, 5, 6], beeren: [6, 7, 8], gurke: [5, 6, 7, 8, 9], paprika: [6, 7, 8, 9]
+  aubergine: [7, 8, 9], rotkohl: [10, 11, 12, 1, 2], weißkohl: [10, 11, 12, 1, 2], kohlrabi: [5, 6, 7, 8, 9, 10], blumenkohl: [6, 7, 8, 9, 10, 11], radieschen: [4, 5, 6, 7, 8, 9], apfel: [9, 10, 11, 12, 1], rosenkohl: [10, 11, 12, 1, 2], rhabarber: [4, 5, 6], beeren: [6, 7, 8], gurke: [5, 6, 7, 8, 9], paprika: [6, 7, 8, 9],
+  spitzkohl: [5, 6, 7, 8, 9, 10, 11], wirsing: [9, 10, 11, 12, 1, 2, 3], grünkohl: [11, 12, 1, 2], feldsalat: [10, 11, 12, 1, 2, 3], pastinaken: [10, 11, 12, 1, 2, 3],
+  steckrübe: [10, 11, 12, 1, 2], knollensellerie: [9, 10, 11, 12, 1, 2, 3], mangold: [6, 7, 8, 9, 10], grüne_bohnen: [7, 8, 9], zuckerschoten: [5, 6, 7],
+  pfifferlinge: [7, 8, 9, 10], birnen: [8, 9, 10, 11], pflaumen: [8, 9, 10], erdbeeren: [5, 6, 7], himbeeren: [6, 7, 8, 9], heidelbeeren: [7, 8],
+  kirschen: [6, 7], aprikosen: [6, 7, 8], pfirsiche: [7, 8, 9], trauben: [9, 10], wassermelone: [7, 8]
 };
 
 /* Rezepte: name|emoji|küche|art|minuten|portionen|schwierigkeit|tags|monate|zutaten|schritte
@@ -462,6 +583,31 @@ Rote-Bete-Risotto|🟣|italienisch|main|40|2|2|reis,comfort|-|risottoreis 160 g;
 Schweinefilet mit Champignonrahm und Spätzle|🍄|deutsch|main|35|2|2|herzhaft,comfort|-|schweinefilet 350 g;champignons 250 g;sahne 150 ml;zwiebel 1 Stk;spätzle 400 g;butter 15 g;petersilie 0.25 Bund|Schweinefilet in Medaillons schneiden, salzen, pfeffern und in Butter von jeder Seite 3 Minuten braten, warm stellen.^Zwiebel und Champignons in derselben Pfanne 5 Minuten braten.^Sahne angießen und 3 Minuten einkochen, abschmecken.^Spätzle nach Packungsangabe erhitzen.^Medaillons in die Sauce legen und mit Spätzle und Petersilie servieren.
 Quinoa-Salat mit Avocado und Mais|🥗|mexikanisch|salad|25|2|1|leicht,bowl|-|quinoa 150 g;avocado 1 Stk;mais 1 Dose;kidneybohnen 1 Dose;cherrytomaten 150 g;limette 1 Stk;koriander 0.25 Bund;olivenöl 2 EL;kreuzkümmel 0.5 TL|Quinoa gründlich waschen und in der doppelten Menge Salzwasser 15 Minuten garen, abkühlen lassen.^Mais und Bohnen abspülen, Tomaten halbieren, Avocado würfeln.^Limettensaft mit Olivenöl, Kreuzkümmel, Salz und Pfeffer verrühren.^Alles mischen und mit Koriander bestreuen.
 Bircher Müsli|🍎|deutsch|breakfast|10|2|1|leicht|-|haferflocken 100 g;milch 200 ml;joghurt 150 g;apfel 1 Stk;zitrone 0.5 Stk;honig 1 EL;walnüsse 20 g|Haferflocken mit Milch verrühren und am besten über Nacht, mindestens aber 15 Minuten quellen lassen.^Apfel grob reiben und sofort mit etwas Zitronensaft mischen.^Apfel, Joghurt und Honig unter die Haferflocken rühren.^Mit gehackten Walnüssen servieren.
+Spitzkohl-Hack-Pfanne|🥬|deutsch|main|30|2|1|pfanne,herzhaft|-|spitzkohl 0.5 Stk;hackfleisch 300 g;zwiebel 1 Stk;knoblauch 1 Zehe;kümmel 0.5 TL;creme_fraiche 100 g;öl 2 EL;paprikapulver 1 TL|Spitzkohl in feine Streifen schneiden, Zwiebel und Knoblauch würfeln.^Hack in Öl krümelig braten, Zwiebel und Knoblauch zugeben, mit Paprikapulver, Kümmel, Salz und Pfeffer würzen.^Kohl zugeben und unter Rühren 8 Minuten braten, bis er weich, aber noch bissfest ist.^Crème fraîche unterrühren und kurz aufkochen.
+Ofen-Spitzkohl mit Feta und Zitrone|🥬|mediterran|main|35|2|1|ofen,leicht|-|spitzkohl 1 Stk;feta 150 g;zitrone 1 Stk;olivenöl 3 EL;knoblauch 2 Zehe;chiliflocken 0.5 TL;baguette 0.5 Stk|Ofen auf 220 °C vorheizen. Spitzkohl längs vierteln, auf ein Blech legen.^Öl mit gepresstem Knoblauch, Chili, Salz und Pfeffer verrühren und über den Kohl pinseln.^20 Minuten rösten, bis die Ränder braun sind. Feta darüberbröseln und 5 Minuten weiterbacken.^Mit Zitronensaft und -abrieb beträufeln, Baguette dazu.
+Spitzkohl-Kokos-Curry|🥥|asiatisch|main|30|2|1|curry,leicht|-|spitzkohl 0.5 Stk;kichererbsen 1 Dose;kokosmilch 1 Dose;currypaste_rot 1 EL;zwiebel 1 Stk;ingwer 15 g;limette 1 Stk;reis 150 g;öl 1 EL|Reis kochen. Zwiebel und Ingwer fein hacken und in Öl andünsten, Currypaste kurz mitrösten.^Kokosmilch und abgetropfte Kichererbsen zugeben, 5 Minuten köcheln.^Kohl in Streifen schneiden, zugeben und 6 Minuten mitgaren.^Mit Limettensaft und Salz abschmecken, mit Reis servieren.
+Wirsing-Kartoffel-Eintopf mit Würstchen|🥘|deutsch|soup|45|2|1|eintopf,comfort|9,10,11,12,1,2,3|wirsing 0.5 Stk;kartoffeln 400 g;möhren 2 Stk;zwiebel 1 Stk;würstchen 2 Stk;brühe 900 ml;majoran 1 TL;butter 15 g|Zwiebel würfeln und in Butter andünsten.^Kartoffeln und Möhren würfeln, Wirsing in Streifen schneiden, alles zugeben und mit Brühe aufgießen.^20 Minuten köcheln, Majoran zugeben.^Würstchen in Scheiben schneiden, im Eintopf erhitzen, mit Salz und Pfeffer abschmecken.
+Grünkohl mit Kasseler und Kartoffeln|🥬|deutsch|main|75|2|2|herzhaft,comfort|11,12,1,2|grünkohl 600 g;kassler 400 g;zwiebel 2 Stk;kartoffeln 600 g;butterschmalz 2 EL;brühe 300 ml;senf 1 TL;haferflocken 2 EL|Grünkohl waschen, von den Stielen zupfen und grob hacken.^Zwiebeln würfeln, in Butterschmalz andünsten, Grünkohl zugeben und mit Brühe aufgießen.^Kasseler darauflegen und zugedeckt 45 Minuten schmoren, Haferflocken zum Binden einrühren.^Kartoffeln kochen. Grünkohl mit Senf, Salz und Pfeffer abschmecken, alles zusammen servieren.
+Birnen, Bohnen und Speck|🍐|deutsch|main|45|2|1|eintopf,herzhaft|8,9,10|grüne_bohnen 400 g;birnen 2 Stk;speck 150 g;kartoffeln 500 g;zwiebel 1 Stk;brühe 300 ml;petersilie 0.5 Bund|Kartoffeln schälen und in Salzwasser kochen.^Speck und Zwiebel in einem Topf anbraten, Bohnen in Stücken zugeben und mit Brühe aufgießen.^Birnen vierteln, entkernen und obenauf legen, zugedeckt 20 Minuten garen.^Mit Pfeffer abschmecken, Petersilie darüber, mit den Kartoffeln servieren.
+Feldsalat mit Birne, Walnüssen und Ziegenkäse|🥗|französisch|salad|15|2|1|leicht,schnell|-|feldsalat 150 g;birnen 1 Stk;walnüsse 40 g;ziegenkäse 100 g;honig 1 TL;balsamico 2 EL;olivenöl 3 EL;baguette 0.5 Stk|Feldsalat waschen und trocken schleudern.^Birne in dünne Spalten schneiden, Walnüsse in einer trockenen Pfanne rösten.^Balsamico, Öl, Honig, Salz und Pfeffer verrühren.^Salat mit Birne, Walnüssen und zerbröseltem Ziegenkäse anrichten, Dressing darüber, Baguette dazu.
+Birnen-Crumble|🍐|international|dessert|35|2|1|süß,ofen|-|birnen 3 Stk;mehl 60 g;haferflocken 40 g;butter 50 g;zucker 40 g;zimt 1 TL;vanilleeis 2 Kugel|Ofen auf 190 °C vorheizen. Birnen schälen, würfeln und mit Zimt in eine Form geben.^Mehl, Haferflocken, Zucker und kalte Butter zu Streuseln verkneten und darüber verteilen.^25 Minuten goldbraun backen. Warm mit Vanilleeis servieren.
+Pastinaken-Cremesuppe|🥣|deutsch|soup|35|2|1|suppe,comfort|10,11,12,1,2,3|pastinaken 400 g;kartoffeln 1 Stk;zwiebel 1 Stk;brühe 700 ml;sahne 100 ml;muskat 1 Prise;butter 15 g;kürbiskerne 2 EL|Zwiebel würfeln und in Butter andünsten.^Pastinaken und Kartoffel schälen, würfeln, zugeben und mit Brühe aufgießen.^20 Minuten weich kochen, pürieren, Sahne einrühren.^Mit Muskat, Salz und Pfeffer abschmecken, mit gerösteten Kürbiskernen servieren.
+Wurzelgemüse aus dem Ofen mit Kräuterquark|🥕|deutsch|main|45|2|1|ofen,leicht|-|pastinaken 2 Stk;möhren 3 Stk;rote_zwiebeln 2 Stk;kartoffeln 400 g;olivenöl 3 EL;rosmarin 1 TL;quark 250 g;schnittlauch 0.5 Bund|Ofen auf 210 °C vorheizen.^Gemüse und Kartoffeln in Spalten schneiden, mit Öl, Rosmarin, Salz und Pfeffer mischen.^Auf einem Blech 35 Minuten rösten, einmal wenden.^Quark mit Schnittlauch, Salz und Pfeffer verrühren und dazu servieren.
+Pfifferlinge in Rahm mit Bandnudeln|🍄|deutsch|main|25|2|1|pfanne,comfort|7,8,9,10|pfifferlinge 300 g;bandnudeln 200 g;schalotten 2 Stk;sahne 150 ml;butter 20 g;petersilie 0.5 Bund|Nudeln kochen. Pfifferlinge putzen, Schalotten fein würfeln.^Pilze in Butter scharf anbraten, Schalotten zugeben und 2 Minuten mitbraten.^Sahne angießen, kurz einkochen lassen, salzen und pfeffern.^Mit den Nudeln mischen und mit Petersilie bestreuen.
+Mangold-Ziegenkäse-Quiche|🥧|französisch|main|50|2|2|ofen|-|blätterteig 1 Stk;mangold 300 g;ziegenkäse 100 g;eier 3 Stk;sahne 150 ml;zwiebel 1 Stk;muskat 1 Prise|Ofen auf 200 °C vorheizen, Form mit dem Teig auslegen.^Zwiebel andünsten, Mangold in Streifen schneiden und zusammenfallen lassen.^Eier mit Sahne, Muskat, Salz und Pfeffer verquirlen.^Mangold auf dem Teig verteilen, Eiermasse darübergießen, Ziegenkäse darauf und 30 Minuten backen.
+Chili sin Carne mit schwarzen Bohnen|🌶️|mexikanisch|main|40|2|1|scharf,eintopf|-|schwarze_bohnen 1 Dose;kidneybohnen 1 Dose;mais 0.5 Dose;tomaten_dose 1 Dose;paprika 1 Stk;zwiebel 1 Stk;knoblauch 2 Zehe;kreuzkümmel 1 TL;rauchpaprika 1 TL;chili 1 Stk;reis 150 g;öl 2 EL|Reis kochen. Zwiebel, Knoblauch, Paprika und Chili würfeln und in Öl anbraten.^Gewürze kurz mitrösten, Tomaten zugeben.^Bohnen und Mais abtropfen lassen, zugeben und 20 Minuten köcheln.^Mit Salz abschmecken und mit Reis servieren.
+Orzo mit Zucchini, Zitrone und Feta|🍋|griechisch|main|25|2|1|pasta,leicht,schnell|5,6,7,8,9,10|orzo 200 g;zucchini 1 Stk;feta 100 g;zitrone 1 Stk;knoblauch 1 Zehe;brühe 500 ml;olivenöl 2 EL;minze 0.25 Bund|Zucchini würfeln und mit Knoblauch in Öl 3 Minuten anbraten.^Orzo zugeben, mit Brühe aufgießen und unter Rühren 10 Minuten garen, bis die Flüssigkeit fast aufgesogen ist.^Zitronenabrieb und -saft unterrühren, Feta darüberbröseln, mit Minze servieren.
+Putengeschnetzeltes mit Champignons und Reis|🦃|deutsch|main|30|2|1|pfanne,comfort|-|putenbrust 350 g;champignons 200 g;zwiebel 1 Stk;sahne 150 ml;brühe 100 ml;reis 150 g;paprikapulver 1 TL;öl 2 EL;petersilie 0.5 Bund|Reis kochen. Pute in Streifen schneiden, salzen, pfeffern und in Öl scharf anbraten, herausnehmen.^Zwiebel und Pilze in der Pfanne anbraten.^Brühe und Sahne zugeben, kurz einkochen, Fleisch wieder hineingeben und mit Paprika abschmecken.^Mit Reis und Petersilie servieren.
+Fischstäbchen mit Kartoffelpüree und Erbsen|🐟|deutsch|main|30|2|1|comfort,schnell|-|fischstäbchen 10 Stk;kartoffeln 600 g;milch 120 ml;butter 30 g;erbsen 200 g;muskat 1 Prise;zitrone 0.5 Stk|Kartoffeln schälen und weich kochen.^Fischstäbchen nach Packungsangabe im Ofen oder in der Pfanne garen.^Erbsen in wenig Salzwasser 4 Minuten kochen.^Kartoffeln mit warmer Milch, Butter und Muskat stampfen. Alles mit Zitronenspalten servieren.
+Fasolakia – griechische grüne Bohnen in Tomate|🫘|griechisch|main|50|2|1|eintopf,leicht|6,7,8,9|grüne_bohnen 500 g;kartoffeln 2 Stk;tomaten_dose 1 Dose;zwiebel 1 Stk;knoblauch 2 Zehe;olivenöl 4 EL;feta 100 g;dill 0.5 Bund|Zwiebel und Knoblauch in reichlich Olivenöl andünsten.^Bohnen und gewürfelte Kartoffeln zugeben, Tomaten und 150 ml Wasser angießen.^Zugedeckt 35 Minuten sanft schmoren, salzen und pfeffern.^Mit Dill und Feta servieren.
+Chinakohlsalat mit Sesam-Dressing|🥗|asiatisch|salad|15|2|1|leicht,schnell|-|chinakohl 0.5 Stk;möhren 1 Stk;frühlingszwiebeln 2 Stk;sesam 2 EL;sojasauce 2 EL;essig 1 EL;sesamöl 1 EL;honig 1 TL;erdnüsse 30 g|Chinakohl in feine Streifen schneiden, Möhre raspeln, Frühlingszwiebeln in Ringe schneiden.^Sesam in einer trockenen Pfanne rösten.^Sojasauce, Essig, Sesamöl und Honig verrühren.^Alles mischen und mit Sesam und gehackten Erdnüssen bestreuen.
+Steckrübeneintopf|🥘|deutsch|soup|60|2|1|eintopf,herzhaft|10,11,12,1,2|steckrübe 600 g;kartoffeln 300 g;möhren 2 Stk;zwiebel 1 Stk;schweinebauch 200 g;brühe 1000 ml;majoran 1 TL;petersilie 0.5 Bund|Schweinebauch würfeln und in einem Topf anbraten, Zwiebel zugeben.^Steckrübe, Kartoffeln und Möhren schälen, würfeln und zugeben.^Mit Brühe aufgießen und 35 Minuten köcheln.^Mit Majoran, Salz und Pfeffer abschmecken, Petersilie darüber.
+Obstsalat mit Birne, Trauben und Kiwi|🍇|international|dessert|15|2|1|süß,schnell,leicht|-|birnen 1 Stk;trauben 150 g;kiwi 2 Stk;apfel 1 Stk;banane 1 Stk;orange 1 Stk;honig 1 TL|Obst waschen, Kiwi schälen, alles in mundgerechte Stücke schneiden, Trauben halbieren.^Orange auspressen, Saft mit Honig verrühren.^Über das Obst geben, mischen und kurz ziehen lassen.
+Pflaumenkompott mit Grießbrei|🍑|deutsch|dessert|25|2|1|süß,comfort|8,9,10|pflaumen 400 g;zucker 50 g;zimt 1 TL;milch 500 ml;grieß 60 g;vanillezucker 1 Pck|Pflaumen entsteinen, vierteln und mit 30 g Zucker und Zimt 8 Minuten weich köcheln.^Milch mit Vanillezucker und restlichem Zucker aufkochen.^Grieß einrieseln lassen und unter Rühren 3 Minuten quellen lassen.^Grießbrei mit warmem Kompott servieren.
+Erdbeeren mit Vanillequark|🍓|deutsch|dessert|10|2|1|süß,schnell|5,6,7|erdbeeren 300 g;quark 250 g;milch 50 ml;zucker 2 EL;vanillezucker 1 Pck;minze 0.25 Bund|Erdbeeren waschen, putzen und halbieren, mit 1 EL Zucker mischen.^Quark mit Milch, Zucker und Vanillezucker glatt rühren.^Quark mit Erdbeeren anrichten, mit Minze garnieren.
+Schupfnudeln mit Sauerkraut und Speck|🥓|deutsch|main|25|2|1|pfanne,herzhaft,comfort|-|schupfnudeln 400 g;sauerkraut 300 g;speck 100 g;zwiebel 1 Stk;butterschmalz 1 EL;kümmel 0.5 TL|Speck und Zwiebel in Butterschmalz anbraten.^Schupfnudeln zugeben und rundherum goldbraun braten.^Sauerkraut abtropfen lassen, mit Kümmel zugeben und 5 Minuten mitbraten. Pfeffern.
+Rinderrouladen mit Rotkohl|🥩|deutsch|main|120|2|3|herzhaft,comfort|10,11,12,1,2|rouladen 2 Stk;speck 40 g;gewürzgurken 2 Stk;zwiebel 2 Stk;senf 2 EL;rotwein 150 ml;rinderbrühe 300 ml;rotkohl 0.5 Stk;apfel 1 Stk;nelken 2 Stk;kartoffeln 500 g;öl 2 EL|Rouladen mit Senf bestreichen, mit Speck, Gurkenstreifen und Zwiebelstreifen belegen, aufrollen und feststecken.^In Öl rundherum scharf anbraten, mit Rotwein ablöschen, Brühe zugeben und zugedeckt 90 Minuten schmoren.^Rotkohl hobeln und mit Apfel, Nelken und etwas Wasser 40 Minuten weich dünsten.^Kartoffeln kochen. Sauce abschmecken und alles zusammen servieren.
+Overnight Oats mit Birne und Zimt|🍐|international|breakfast|10|1|1|süß,schnell|-|haferflocken 50 g;milch 120 ml;joghurt 80 g;birnen 1 Stk;zimt 0.5 TL;walnüsse 15 g;honig 1 TL|Haferflocken mit Milch, Joghurt und Zimt verrühren und über Nacht kalt stellen.^Morgens Birne würfeln, Walnüsse grob hacken.^Oats mit Birne, Nüssen und Honig servieren.
 `;
 
 const RECIPES = [];

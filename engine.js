@@ -152,9 +152,17 @@ const KK = (() => {
     return d && daysBetween(d, today) < 3;
   }
 
+  /* Vorübergehend verzichten (Heute-Seite): Kennzeichen wie „m“ (Fleisch) oder einzelne Zutaten */
+  const AVOID = [['m', 'Fleisch'], ['fs', 'Fisch & Meeresfrüchte'], ['d', 'Milchprodukte'], ['e', 'Eier'], ['g', 'Gluten'], ['n', 'Nüsse']];
+  function avoidHit(r, av) {
+    if (!av || (!av.flags.length && !av.ids.length)) return false;
+    return r.ing.some(i => av.ids.indexOf(i.id) >= 0 || av.flags.some(f => [...f].some(c => ing(i.id).flags.indexOf(c) >= 0)));
+  }
+
   function candidates(st, ctx) {
     return all(st).filter(r => {
       if (excluded(r, st.prefs, ctx.month)) return false;
+      if (avoidHit(r, ctx.avoid)) return false;
       if (ctx.meal === 'breakfast' || ctx.meal === 'dessert' ? r.meal !== ctx.meal : (r.meal === 'breakfast' || r.meal === 'dessert')) return false;
       if (ctx.maxMin && r.minutes > ctx.maxMin) return false;
       if (snoozed(st, r.id, ctx.today)) return false;
@@ -184,6 +192,47 @@ const KK = (() => {
     return top;
   }
 
+  /* ---- Reste verwerten ----
+     Gerichte, die möglichst viele der eingetragenen Reste verbrauchen und möglichst wenig Neues brauchen.
+     Ähnliches zählt mit (Nudelsorten, Reis, Hartkäse …). */
+  const SAME = [['spaghetti', 'penne', 'nudeln', 'bandnudeln', 'fusilli', 'rigatoni', 'farfalle', 'vollkornnudeln'], ['reis', 'basmatireis'],
+    ['hähnchen', 'hähnchenschenkel', 'putenbrust'], ['tomaten', 'cherrytomaten'], ['zwiebel', 'rote_zwiebeln', 'schalotten'],
+    ['gouda', 'emmentaler', 'bergkäse', 'cheddar'], ['sahne', 'creme_fraiche', 'schmand'], ['joghurt', 'griech_joghurt', 'skyr'],
+    ['hackfleisch', 'hack_gemischt'], ['brot', 'baguette', 'ciabatta', 'vollkornbrot'], ['spinat', 'tk_spinat'],
+    ['beeren', 'tk_beeren', 'himbeeren', 'heidelbeeren', 'erdbeeren'], ['weißkohl', 'spitzkohl'], ['tortillas'], ['linsen_rot', 'linsen_braun', 'belugalinsen']];
+  const sameAs = id => SAME.find(g => g.indexOf(id) >= 0) || [id];
+  function useUp(st, ctx, n) {
+    const rest = ctx.athome || [];
+    if (!rest.length) return [];
+    const have = new Set(st.pantry.concat(BASICS));
+    return candidates(st, ctx).map(r => {
+      const key = r.ing.filter(i => BASICS.indexOf(i.id) < 0);
+      const used = [], taken = new Set();
+      rest.forEach(l => {
+        const grp = sameAs(l);
+        const hit = key.find(i => !taken.has(i.id) && i.id === l) || key.find(i => !taken.has(i.id) && grp.indexOf(i.id) >= 0);
+        if (hit) { taken.add(hit.id); used.push({ rest: l, ing: hit.id }); }
+      });
+      if (!used.length) return null;
+      const missing = key.filter(i => !taken.has(i.id) && !have.has(i.id)).map(i => i.id);
+      const sc = score(st, r, Object.assign({}, ctx, { athome: [] }));
+      /* Hauptsache viele Reste, dann wenig einkaufen, dann Geschmack */
+      const rank = used.length * 1.2 + used.length / Math.max(1, key.length) * 0.8 - missing.length * 0.25 + sc.s * 0.3;
+      return Object.assign({ r, rank, used, missing }, sc);
+    }).filter(Boolean).sort((a, b) => b.rank - a.rank);
+  }
+  /* Auswahl für die Anzeige: jeder Rest kommt möglichst in mindestens einem Gericht vor, der Rest nach Rang */
+  function useUpPick(st, ctx, n) {
+    const all = useUp(st, ctx), pick = [];
+    (ctx.athome || []).forEach(l => {
+      if (pick.length >= n || pick.some(x => x.used.some(u => u.rest === l))) return;
+      const best = all.find(x => pick.indexOf(x) < 0 && x.used.some(u => u.rest === l));
+      if (best) pick.push(best);
+    });
+    all.forEach(x => { if (pick.length < n && pick.indexOf(x) < 0) pick.push(x); });
+    return pick.sort((a, b) => b.used.length - a.used.length || b.rank - a.rank);
+  }
+
   /* ---- Wochenplan ---- */
   function perishable(r) {
     return r.ing.filter(i => ['obst', 'kuehl', 'fleisch'].indexOf(ing(i.id).cat) >= 0 && ['zwiebel', 'knoblauch', 'zitrone', 'petersilie'].indexOf(i.id) < 0).map(i => i.id);
@@ -195,7 +244,9 @@ const KK = (() => {
     kabeljau: 'fisch', garnelen: 'garnelen', thunfisch: 'thunfisch', tofu: 'tofu', kürbis: 'kürbis', blumenkohl: 'blumenkohl', rosenkohl: 'rosenkohl',
     brokkoli: 'brokkoli', aubergine: 'aubergine', zucchini: 'zucchini', spinat: 'spinat', süßkartoffeln: 'süßkartoffel', champignons: 'pilze', spargel: 'spargel',
     kichererbsen: 'hülsen', linsen_rot: 'hülsen', linsen_braun: 'hülsen', kidneybohnen: 'hülsen', weiße_bohnen: 'hülsen', rotkohl: 'kohl', weißkohl: 'kohl', kohlrabi: 'kohlrabi',
-    lauch: 'lauch', pak_choi: 'pakchoi' };
+    lauch: 'lauch', pak_choi: 'pakchoi', spitzkohl: 'kohl', wirsing: 'kohl', grünkohl: 'kohl', chinakohl: 'kohl', putenbrust: 'pute', kassler: 'schwein',
+    schweinebauch: 'schwein', rouladen: 'rind', hack_gemischt: 'hack', chorizo: 'wurst', seelachs: 'fisch', forelle: 'fisch', fischstäbchen: 'fisch',
+    schwarze_bohnen: 'hülsen', belugalinsen: 'hülsen', pastinaken: 'wurzel', steckrübe: 'wurzel', pfifferlinge: 'pilze', kräuterseitlinge: 'pilze', mangold: 'mangold' };
   function mainGroups(r) {
     const g = new Set();
     r.ing.forEach(i => { if (MAINGRP[i.id]) g.add(MAINGRP[i.id]); });
@@ -430,6 +481,6 @@ const KK = (() => {
     return { likes: rows.filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 10), dislikes: rows.filter(x => x.v < 0).sort((a, b) => a.v - b.v).slice(0, 8) };
   }
 
-  return { defaults, all, byId, ing, features, proteinOf, excluded, learn, applyPriors, taste, matchPercent, score, suggest, candidates,
+  return { defaults, all, byId, ing, features, proteinOf, excluded, AVOID, avoidHit, useUp, useUpPick, learn, applyPriors, taste, matchPercent, score, suggest, candidates,
     genPlan, batchable, perishable, freshDays, mainGroups, shoppingList, guessCat, fmtAmount, fmtNum, profile, isoDay, daysBetween, lastCooked, cap, MEALS, TAG_LABEL, PROTEINS };
 })();
