@@ -176,11 +176,11 @@ const Sync = (() => {
   const b64enc = s => { const b = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(bin); };
   const b64dec = s => { const bin = atob(s.replace(/\s/g, '')); const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return new TextDecoder().decode(b); };
 
-  async function gh(c, method, body, ref) {
+  async function gh(c, method, body, ref, raw) {
     const url = 'https://api.github.com/repos/' + c.repo.trim() + '/contents/' + c.file.split('/').map(encodeURIComponent).join('/') + (ref ? '?ref=' + encodeURIComponent(ref) : '');
     const res = await fetch(url, {
       method, cache: 'no-store',
-      headers: Object.assign({ Authorization: 'Bearer ' + c.token.trim(), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body ? { 'Content-Type': 'application/json' } : {}),
+      headers: Object.assign({ Authorization: 'Bearer ' + c.token.trim(), Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body ? { 'Content-Type': 'application/json' } : {}),
       body: body ? JSON.stringify(body) : undefined
     });
     return res;
@@ -204,10 +204,11 @@ const Sync = (() => {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* voll/privat */ }
   }
 
-  async function readFile(res) {
+  async function readFile(res, ref) {
     const j = await res.json();
     let text = j.content ? b64dec(j.content) : '';
-    if (!text && j.download_url) text = await (await fetch(j.download_url, { cache: 'no-store' })).text();
+    /* Dateien über 1 MB liefert die API ohne Inhalt: dann roh und mit Token nachladen */
+    if (!text && j.sha) { const r2 = await gh(cfg(), 'GET', null, ref, true); if (!r2.ok) throw new Error(explain(r2)); text = await r2.text(); }
     let data;
     try { data = JSON.parse(text); } catch (e) { throw new Error('Datei im Repo ist kein gültiges JSON'); }
     if (!data || data.format !== 'kochkompass-sync') throw new Error('Datei im Repo ist keine Kochkompass-Sicherung');
@@ -309,20 +310,29 @@ const Sync = (() => {
   async function loadAt(sha) {
     const res = await gh(cfg(), 'GET', null, sha);
     if (res.status !== 200) throw new Error(explain(res));
-    return (await readFile(res)).data;
+    return (await readFile(res, sha)).data;
   }
   /* Stand übernehmen: Einstellungen, Plan, Vorrat usw. aus der Sicherung; Bewertungen und eigene Rezepte werden ergänzt */
   async function restore(sha) {
     const b = await loadAt(sha), c = Object.assign(cfg(), { taste: true });
     track();
-    const L = localState(), t = Date.now();
+    const L = localState(), t = Date.now(), prevShop = clone(S.shop || {});
     const R = { fields: b.fields || {}, mod: {}, tomb: b.tomb || {} };
     LWW.concat(TASTE).forEach(f => { R.mod[f] = t + 1; });
     const M = merge(Object.assign({}, L, { mod: {} }), R, c);
     if ((b.fields || {}).shop) M.shop = clone(b.fields.shop);
     LWW.concat(TASTE).forEach(f => { M.mod[f] = t + 1; });
     applyMerged(M);
-    if (S.shop) { S.shop.reset = t; S.shop.ts = {}; }
+    /* Wiederhergestellte Einkaufsliste als neuesten Stand stempeln, sonst verwirft der nächste Sync
+       das Abhaken (älter als reset) bzw. holt seither Gelöschtes oder Hinzugefügtes vom anderen Stand zurück */
+    if (S.shop) {
+      const sh = fixShop(S.shop), ts = {}, stamp = t + 1;
+      sh.reset = t;
+      SHOP_MAPS.forEach(([f, p]) => { Object.keys(Object.assign({}, prevShop[f] || {}, sh[f] || {})).forEach(k => { ts[p + k] = stamp; }); });
+      (prevShop.extra || []).concat(sh.extra).forEach(e => { if (e && e.id) ts['x:' + e.id] = stamp; });
+      sh.ts = ts;
+      snapshot();
+    }
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* voll/privat */ }
     await now(false);
     return b;

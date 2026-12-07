@@ -53,6 +53,7 @@ const dateLabel = iso => {
   const t = today(), d = KK.daysBetween(t, iso);
   if (d === 0) return 'Heute';
   if (d === 1) return 'Morgen';
+  if (d === -1) return 'Gestern';
   return new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'short' }).format(new Date(iso + 'T12:00:00'));
 };
 const hue = c => ({ italienisch: 8, deutsch: 38, asiatisch: 350, indisch: 28, mexikanisch: 15, orientalisch: 22, griechisch: 205, mediterran: 175, international: 265, französisch: 320 }[c] || 30);
@@ -82,6 +83,28 @@ function closeSheet() { hideSheet(false); picker = null; }
   p.addEventListener('pointermove', e => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); p.style.transform = 'translateY(' + dy + 'px)'; });
   const end = () => { if (y0 == null) return; const v = dy / Math.max(1, performance.now() - t0); y0 = null; sh.classList.remove('dragging'); if (dy > 110 || (dy > 30 && v > 0.6)) closeSheet(); else p.style.transform = ''; };
   p.addEventListener('pointerup', end); p.addEventListener('pointercancel', end);
+  /* Auch vom Inhalt aus herunterziehen, wenn ganz oben gescrollt (nicht im Editor, damit nichts verloren geht) */
+  let ty = null, tdy = 0, tt = 0, live = false;
+  p.addEventListener('touchstart', e => {
+    ty = null;
+    if (e.touches.length > 1 || e.target.closest('.grab-zone') || p.scrollTop > 0 || e.target.closest('input, textarea, select, .chips-scroll') || $('#eName')) return;
+    ty = e.touches[0].clientY; tdy = 0; tt = performance.now(); live = false;
+  }, { passive: true });
+  p.addEventListener('touchmove', e => {
+    if (ty == null) return;
+    tdy = e.touches[0].clientY - ty;
+    if (!live) { if (tdy < -4 || p.scrollTop > 0) { ty = null; return; } if (tdy < 8) return; live = true; sh.classList.add('dragging'); }
+    e.preventDefault();
+    p.style.transform = 'translateY(' + Math.max(0, tdy - 8) + 'px)';
+  }, { passive: false });
+  const tend = () => {
+    if (ty == null) return; ty = null;
+    if (!live) return;
+    sh.classList.remove('dragging');
+    const v = tdy / Math.max(1, performance.now() - tt);
+    if (tdy > 130 || (tdy > 50 && v > 0.6)) closeSheet(); else p.style.transform = '';
+  };
+  p.addEventListener('touchend', tend); p.addEventListener('touchcancel', tend);
 })();
 function setSheet(html) { const p = $('#sheet .panel'), y = p.scrollTop; $('#sheetBody').innerHTML = html; p.scrollTop = y; }
 
@@ -269,7 +292,7 @@ function addToPlan(rid, date) {
   if (info.type === 'left') info.p.days = 1;
   S.plan = S.plan.filter(p => p.date !== d || p.done);
   S.plan.push({ date: d, rid, done: false, locked: true });
-  S.shop.hide = {};
+  Object.keys(S.shop.hide || {}).forEach(k => { if (S.shop.hide[k] === true) delete S.shop.hide[k]; });
   S.plan.sort((a, b) => a.date.localeCompare(b.date));
   planChanged();
   toast('Eingeplant: ' + dateLabel(d));
@@ -413,7 +436,7 @@ function renderShop() {
         return;
       }
       h += '<div class="item ' + (i.checked ? 'done' : '') + '" data-act="shopcheck" data-k="' + esc(i.key) + '" data-id="' + i.id + '" data-drag="i" data-swipe="shophide"><div class="check">' + (i.checked ? ic('check') : '') + '</div>' +
-        '<div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + (i.needOnly ? 'Fehlt im Vorrat' : esc(i.recipes.join(', '))) + '</div></div><div class="amt">' + esc(i.text) + '</div></div>';
+        '<div class="grow"><div class="t">' + esc(i.name) + '</div><div class="meta">' + (i.needOnly ? 'Fehlt im Vorrat' : (i.more ? 'Zusätzlich · ' : '') + esc(i.recipes.join(', '))) + '</div></div><div class="amt">' + esc(i.text) + '</div></div>';
     });
     h += '</div>';
   });
@@ -468,6 +491,22 @@ function renderPantry() {
   $('#main').innerHTML = h;
 }
 
+/* Eintrag als erledigt ausblenden und die Menge merken: kommt später mehr dazu, erscheint nur der Rest */
+function hideShop(k, sl) {
+  sl = sl || KK.shoppingList(S);
+  let it = null;
+  sl.groups.concat([{ items: sl.later }]).forEach(g => g.items.forEach(i => { if (!i.extra && i.key === k) it = i; }));
+  S.shop.hide = S.shop.hide || {};
+  const prev = S.shop.hide[k];
+  S.shop.hide[k] = it && it.amount > 0 && prev !== true ? (typeof prev === 'number' ? prev : 0) + it.amount : true;
+  if (S.shop.checked) delete S.shop.checked[k];
+}
+/* Gericht gekocht: was dafür schon eingekauft (erledigt) war, ist verbraucht */
+function useUpHidden(mut) {
+  const amounts = () => { const m = {}, sl = KK.shoppingList(S, true); sl.groups.concat([{ items: sl.later }]).forEach(g => g.items.forEach(i => { if (!i.extra) m[i.key] = (m[i.key] || 0) + i.amount; })); return m; };
+  const a = amounts(); mut(); const b = amounts(), h = S.shop.hide || {};
+  Object.keys(h).forEach(k => { if (typeof h[k] !== 'number') return; const used = (a[k] || 0) - (b[k] || 0); if (used > 0) h[k] = Math.max(0, h[k] - used); });
+}
 function pruneShop() {
   const sl = KK.shoppingList(Object.assign({}, S, { shop: Object.assign({}, S.shop, { hide: {} }) })), live = {};
   sl.groups.forEach(g => g.items.forEach(i => { live[i.key] = 1; }));
@@ -553,6 +592,7 @@ function openRecipe(rid) { UI.detail = rid; UI.portions = S.prefs.portions; open
 /* ---------- Bewerten ---------- */
 function openRate(rid) {
   const r = rec(rid);
+  if (!r) return;
   openSheet(CLOSE + '<div class="stitle">Wie war „' + esc(r.name) + '“?</div><div class="meta">Deine Bewertung bringt mir bei, was dir schmeckt.</div>' +
     '<div class="stars">' + [1, 2, 3, 4, 5].map(n => '<button data-act="star" data-id="' + rid + '" data-n="' + n + '" aria-label="' + n + (n === 1 ? ' Stern' : ' Sterne') + '">' + ic('starFill') + '</button>').join('') + '</div>' +
     '<div class="muted" style="text-align:center;font-size:13px;margin-bottom:10px">1 = nie wieder · 5 = unbedingt wieder</div>');
@@ -562,7 +602,7 @@ function rate(rid, n) {
   S.history = S.history.filter(h => !(h.rid === rid && h.date === today()));
   S.history.push({ rid, date: today(), stars: n, ts: Date.now() });
   const pi = S.plan.find(p => p.rid === rid && !p.done);
-  if (pi) pi.done = true;
+  if (pi) useUpHidden(() => { pi.done = true; });
   KK.applyPriors(S);
   save(); closeSheet(); closeCook();
   toast(n >= 4 ? 'Merke ich mir: ' + r.name + ' gefällt dir' : n <= 2 ? 'Verstanden, davon zeige ich dir weniger' : 'Danke, gespeichert');
@@ -838,7 +878,7 @@ function renderMe() {
   const nav = keys => '<div class="list me-nav">' + keys.map(k => { const pg = ME_PAGES[k];
     return '<div class="item" data-act="mepage" data-v="' + k + '"><span class="me-tile" style="--c:' + pg[2] + '">' + ic(pg[1]) + '</span><div class="grow t">' + esc(pg[0]) + '</div><span class="me-val">' + esc(meValue(k)) + '</span><span class="chev">' + ic('chevRight') + '</span></div>'; }).join('') + '</div>';
   h += '<h2>Einstellungen</h2>' + nav(['food', 'cook', 'shop', 'pantry']) + nav(['history', 'sync']);
-  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v27 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v28 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 
@@ -1152,11 +1192,11 @@ document.addEventListener('click', e => {
       closeSheet(); renderShop(); toast('Verschoben nach ' + CATS.find(c => c[0] === v)[1]);
       break;
     }
-    case 'shophide': S.shop.hide = S.shop.hide || {}; S.shop.hide[el.dataset.k] = true; save(); renderShop(); updateBadge(); break;
+    case 'shophide': hideShop(el.dataset.k); save(); renderShop(); updateBadge(); break;
     case 'extradel': e.stopPropagation(); S.shop.extra.splice(parseInt(el.dataset.i, 10), 1); save(); renderShop(); updateBadge(); break;
     case 'extraadd': { const inp = $('#extraIn'); if (inp.value.trim()) { const name = inp.value.trim(), cat = KK.guessCat(name, S.prefs.catMem); S.shop.extra.push({ id: Sync.newId(), name, cat, done: false }); save(); renderShop(); updateBadge();
       const c = CATS.find(x => x[0] === cat); toast(name + ' → ' + (c ? c[1] : 'Sonstiges')); const ni = $('#extraIn'); if (ni) ni.focus(); } break; }
-    case 'needit': S.shop.need = S.shop.need || {}; S.shop.need[id] = true; if (S.shop.ok) delete S.shop.ok[id]; save(); renderShop(); updateBadge(); toast(KK.ing(id).name.replace(/ \(.*\)/, '') + ' steht auf der Einkaufsliste'); break;
+    case 'needit': S.shop.need = S.shop.need || {}; S.shop.need[id] = true; if (S.shop.hide) delete S.shop.hide['n|' + id]; if (S.shop.checked) delete S.shop.checked['n|' + id]; if (S.shop.ok) delete S.shop.ok[id]; save(); renderShop(); updateBadge(); toast(KK.ing(id).name.replace(/ \(.*\)/, '') + ' steht auf der Einkaufsliste'); break;
     case 'needundo': if (S.shop.need) delete S.shop.need[id]; S.shop.ok = S.shop.ok || {}; S.shop.ok[id] = today(); delete S.shop.checked['n|' + id]; save(); renderShop(); updateBadge(); break;
     case 'shopview': UI.shopView = v; render(); break;
     case 'restdel': { const k = el.dataset.k; S.athome = S.athome.filter(x => x !== k); save(); renderShop(); toast(KK.ing(k).name.replace(/ \(.*\)/, '') + ' aufgebraucht'); break; }
@@ -1165,7 +1205,7 @@ document.addEventListener('click', e => {
       const sl = KK.shoppingList(S); let n = 0;
       /* Was im Vorrat gefehlt hat und jetzt gekauft ist, gilt wieder als da */
       sl.groups.forEach(g => g.items.forEach(i => { if (i.checked && !i.extra && S.shop.need && S.shop.need[i.id]) { S.shop.ok = S.shop.ok || {}; S.shop.ok[i.id] = today(); } }));
-      sl.groups.concat([{ items: sl.later }]).forEach(g => g.items.forEach(i => { if (i.checked && !i.extra) { S.shop.hide = S.shop.hide || {}; S.shop.hide[i.key] = true; if (S.shop.need) delete S.shop.need[i.id]; n++; } }));
+      sl.groups.concat([{ items: sl.later }]).forEach(g => g.items.forEach(i => { if (i.checked && !i.extra) { hideShop(i.key, sl); if (S.shop.need) delete S.shop.need[i.id]; n++; } }));
       S.shop.extra = S.shop.extra.filter(x => { if (x.done) n++; return !x.done; });
       save(); renderShop(); updateBadge(); toast(n ? n + ' Einträge entfernt' : 'Nichts abgehakt'); break;
     }

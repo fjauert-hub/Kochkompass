@@ -321,7 +321,7 @@ const KK = (() => {
   }
 
   /* ---- Einkaufsliste ---- */
-  function shoppingList(st) {
+  function shoppingList(st, raw) {
     const pending = st.plan.filter(p => !p.done && !p.shopped), hide = st.shop.hide || {};
     const map = {}, today = isoDay(Date.now()), splitFresh = !st.prefs || st.prefs.freshLater !== false;
     pending.forEach(p => {
@@ -354,7 +354,10 @@ const KK = (() => {
       const e = map[k];
       e.name = ing(e.id).name; e.cat = (st.prefs && st.prefs.ingCat && st.prefs.ingCat[e.id]) || ing(e.id).cat; e.text = fmtAmount(e.amount, e.unit, true);
       e.checked = !!st.shop.checked[k];
-      if (hide[k]) return;
+      /* weggewischt/erledigt: Zahl = bis zu dieser Menge erledigt, kommt nur der Mehrbedarf zurück (z. B. neues Gericht) */
+      const hv = hide[k];
+      if (raw) { /* nur Mengen, nichts ausblenden */ } else if (hv && (typeof hv !== 'number' || e.amount <= hv + 1e-6)) return;
+      if (!raw && typeof hv === 'number' && hv > 0) { e.amount -= hv; e.text = fmtAmount(e.amount, e.unit, true); e.more = true; }
       const rest = (st.athome || []).indexOf(e.id) >= 0;
       const inPantry = st.pantry.indexOf(e.id) >= 0 || rest, nd = st.shop.need || {}, okd = st.shop.ok || {};
       if (rest) e.rest = true;
