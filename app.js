@@ -576,7 +576,7 @@ function moveShopItem(row, cat) {
 function updateBadge() {
   const sl = KK.shoppingList(S);
   const open = sl.groups.reduce((n, g) => n + g.items.filter(i => !i.checked).length, 0);
-  const b = $('#shopBadge'); b.hidden = open === 0; b.textContent = open;
+  ['#shopBadge', '#sideShopBadge'].forEach(s => { const b = $(s); if (b) { b.hidden = open === 0; b.textContent = open; } });
 }
 
 /* ---------- Rezepte ---------- */
@@ -923,7 +923,7 @@ function renderMe() {
   const nav = keys => '<div class="list me-nav">' + keys.map(k => { const pg = ME_PAGES[k];
     return '<div class="item" data-act="mepage" data-v="' + k + '"><span class="me-tile" style="--c:' + pg[2] + '">' + ic(pg[1]) + '</span><div class="grow t">' + esc(pg[0]) + '</div><span class="me-val">' + esc(meValue(k)) + '</span><span class="chev">' + ic('chevRight') + '</span></div>'; }).join('') + '</div>';
   h += '<h2>Einstellungen</h2>' + nav(['food', 'cook', 'shop', 'pantry']) + nav(['history', 'sync']);
-  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v29 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v30 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 
@@ -1100,7 +1100,7 @@ function afterSync() {
 /* ---------- Rendern ---------- */
 const TITLES = { today: 'Heute', plan: 'Plan', shop: 'Einkauf', recipes: 'Rezepte', me: 'Ich' };
 function render() {
-  document.querySelectorAll('#tabbar button').forEach(b => { const on = b.dataset.tab === UI.tab; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  document.querySelectorAll('#tabbar button, #side nav button').forEach(b => { const on = b.dataset.tab === UI.tab; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const tabChanged = render.last !== UI.tab; render.last = UI.tab;
   $('#title').textContent = TITLES[UI.tab];
   $('#sub').textContent = UI.tab === 'today' ? new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()) : '';
@@ -1117,7 +1117,7 @@ function render() {
 function toggle(arr, v) { const i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); }
 
 document.addEventListener('click', e => {
-  const tb = e.target.closest('#tabbar button');
+  const tb = e.target.closest('#tabbar button, #side nav button');
   if (tb) { UI.tab = tb.dataset.tab; render(); return; }
   if (e.target.classList && e.target.classList.contains('backdrop')) { closeSheet(); return; }
   const el = e.target.closest('[data-act]');
@@ -1132,6 +1132,8 @@ document.addEventListener('click', e => {
     case 'meal': UI.meal = v; UI.seen = []; render(); break;
     case 'quick': UI.quick = !UI.quick; UI.seen = []; render(); break;
     case 'reseed': UI.seen = UI.seen.concat(UI.shown).slice(-60); UI.seed++; render(); break;
+    case 'sidesearch': closeSheetQuiet(); if (cook) closeCook(); UI.tab = 'recipes'; render(); setTimeout(() => { const q = $('#recQ'); if (q) { q.focus(); q.select(); } }, 30); break;
+    case 'sideathome': closeSheetQuiet(); UI.tab = 'today'; render(); document.querySelector('[data-act=athome]') ? document.querySelector('[data-act=athome]').click() : openPicker('Was hast du noch da?', S.athome, sel => { S.athome = sel; if (sel.length) UI.useup = true; UI.useN = 6; save(); render(); }); break;
     case 'athome': openPicker('Was hast du noch da?', S.athome, sel => { S.athome = sel; if (sel.length && UI.tab === 'today') UI.useup = true; UI.useN = 6; save(); render(); }); break;
     case 'restmode':
       if (!S.athome.length) { openPicker('Was hast du noch da?', S.athome, sel => { S.athome = sel; UI.useup = !!sel.length; UI.useN = 6; save(); render(); }); break; }
@@ -1358,6 +1360,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
 })();
 Icons.hydrate();
 $('#main').addEventListener('scroll', e => { $('#top').classList.toggle('scrolled', e.target.scrollTop > 4); }, { passive: true });
+/* ⌘K / Strg+K: Rezeptsuche (Mac) */
+document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); const b = document.querySelector('[data-act=sidesearch]'); if (b) b.click(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#sheet').hidden) closeSheet(); else if (cook) closeCook(); } });
 render();
 if (!S.prefs.onboarded) openOnboarding();

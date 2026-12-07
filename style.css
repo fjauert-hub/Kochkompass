@@ -81,7 +81,8 @@ html, body {
 }
 html { position: fixed; inset: 0; width: 100%; overflow: hidden; }
 /* Fest an das sichtbare Fenster binden, damit die Seite in der iPhone-App (Home-Bildschirm) nicht verrutscht */
-body { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
+body { position: fixed; inset: 0; display: flex; overflow: hidden; }
+#app { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
 button { font: inherit; color: inherit; letter-spacing: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
 button:disabled { opacity: 0.5; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
@@ -720,3 +721,32 @@ body.dragging-item .list[data-cat] { transition: box-shadow 0.2s, transform 0.2s
 .need { font-size: 14px; margin-top: 6px; color: var(--label2); line-height: 1.35; display: flex; gap: 6px; }
 .need .ic { margin-top: 2px; flex: none; }
 .need.ok { color: var(--green, #34c759); }
+
+/* =========================================================
+   Seitenleiste (Mac, iPad quer) wie in Lingora und Chronika
+   ========================================================= */
+#side { display: none; }
+@media (min-width: 1000px) {
+  #tabbar { display: none !important; }
+  main { padding-bottom: 30px; }
+  #side {
+    display: flex; flex-direction: column; gap: 6px; width: 250px; flex: none; margin: calc(10px + var(--sat)) 0 10px calc(10px + var(--sal));
+    border-radius: 26px; padding: 16px 12px; background-image: var(--glass-shine) !important; z-index: 20;
+  }
+  #top { padding-top: calc(var(--sat) + 16px); }
+  #ptr { left: calc(50% + 130px); }
+}
+.brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 12px; font: 700 20px var(--font-display); }
+.brand img { width: 34px; height: 34px; border-radius: 9px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
+.side-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 999px; background: var(--fill); color: var(--label2); font-size: 15px; margin-bottom: 8px; text-align: left; }
+.side-search kbd { margin-left: auto; font: 12px var(--font); color: var(--label3); }
+#side nav { display: flex; flex-direction: column; gap: 2px; }
+#side nav button { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 12px; font-size: 16px; font-weight: 500; text-align: left; }
+#side nav button .ic { font-size: 20px; color: var(--tint); }
+#side nav button:hover { background: var(--fill); }
+#side nav button.active { background: var(--tint); color: var(--on-tint); }
+#side nav button.active .ic { color: var(--on-tint); }
+#sideShopBadge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--red); color: #fff; font: 600 13px/22px var(--font); text-align: center; }
+#side nav button.active #sideShopBadge { background: var(--on-tint); color: var(--tint); }
+#sideShopBadge[hidden] { display: none; }
+.side-add { margin-top: auto; }
