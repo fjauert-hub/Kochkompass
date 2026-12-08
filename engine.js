@@ -12,7 +12,7 @@ const KK = (() => {
       v: 1,
       prefs: { onboarded: false, diet: 'all', excl: [], dislikes: [], likeCuisines: [], likeIng: [], maxWeek: 40, portions: 2 },
       learn: {}, history: [], favs: [], snooze: {}, plan: [], shop: { checked: {}, extra: [] },
-      pantry: BASICS.slice(), custom: [], athome: [], over: {}, hidden: [], customIng: {}
+      pantry: BASICS.slice(), custom: [], athome: [], useBy: {}, over: {}, hidden: [], customIng: {}
     };
   }
 
@@ -142,6 +142,8 @@ const KK = (() => {
       const key = r.ing.filter(i => BASICS.indexOf(i.id) < 0);
       const have = key.filter(i => ctx.athome.indexOf(i.id) >= 0).length;
       if (have) { s += 0.9 * have / key.length; reasons.unshift(have + ' Zutat' + (have > 1 ? 'en' : '') + ' hast du schon da'); }
+      const soon = key.filter(i => ctx.athome.indexOf(i.id) >= 0 && daysLeft(st, i.id, ctx.today) !== null && daysLeft(st, i.id, ctx.today) <= 2);
+      if (soon.length) { s += Math.min(0.7, 0.35 * soon.length); reasons.unshift(ing(soon[0].id).name.replace(/ \(.*\)/, '') + ' muss bald weg'); }
     }
     if (r.minutes <= 25) reasons.push('In ' + r.minutes + ' Min. fertig');
     return { s, taste: t.taste, match: matchPercent(t.taste), reasons: reasons.slice(0, 2) };
@@ -201,6 +203,15 @@ const KK = (() => {
     ['hackfleisch', 'hack_gemischt'], ['brot', 'baguette', 'ciabatta', 'vollkornbrot'], ['spinat', 'tk_spinat'],
     ['beeren', 'tk_beeren', 'himbeeren', 'heidelbeeren', 'erdbeeren'], ['weißkohl', 'spitzkohl'], ['tortillas'], ['linsen_rot', 'linsen_braun', 'belugalinsen']];
   const sameAs = id => SAME.find(g => g.indexOf(id) >= 0) || [id];
+  /* ---- Bald verbrauchen: st.useBy[id] = 'JJJJ-MM-TT' ---- */
+  function daysLeft(st, id, today) { const d = st.useBy && st.useBy[id]; return d ? daysBetween(today || isoDay(Date.now()), d) : null; }
+  /* Gewicht eines Rests: je näher das Datum, desto wichtiger */
+  function urgency(st, id, today) { const n = daysLeft(st, id, today); return n === null ? 1 : n <= 0 ? 3 : n === 1 ? 2.5 : n === 2 ? 2 : n <= 4 ? 1.5 : n <= 7 ? 1.2 : 1; }
+  /* Reste, die in den nächsten Tagen weg müssen (früheste zuerst) */
+  function soonList(st, today, within) {
+    const w = within === undefined ? 2 : within;
+    return (st.athome || []).filter(id => { const n = daysLeft(st, id, today); return n !== null && n <= w; }).sort((a, b) => daysLeft(st, a, today) - daysLeft(st, b, today));
+  }
   function useUp(st, ctx, n) {
     const rest = ctx.athome || [];
     if (!rest.length) return [];
@@ -216,21 +227,23 @@ const KK = (() => {
       if (!used.length) return null;
       const missing = key.filter(i => !taken.has(i.id) && !have.has(i.id)).map(i => i.id);
       const sc = score(st, r, Object.assign({}, ctx, { athome: [] }));
-      /* Hauptsache viele Reste, dann wenig einkaufen, dann Geschmack */
-      const rank = used.length * 1.2 + used.length / Math.max(1, key.length) * 0.8 - missing.length * 0.25 + sc.s * 0.3;
-      return Object.assign({ r, rank, used, missing }, sc);
+      /* Hauptsache viele Reste (was bald weg muss, zählt mehr), dann wenig einkaufen, dann Geschmack */
+      const usedW = used.reduce((a, u) => a + urgency(st, u.rest, ctx.today), 0);
+      const rank = usedW * 1.2 + used.length / Math.max(1, key.length) * 0.8 - missing.length * 0.25 + sc.s * 0.3;
+      return Object.assign({ r, rank, used, usedW, missing }, sc);
     }).filter(Boolean).sort((a, b) => b.rank - a.rank);
   }
   /* Auswahl für die Anzeige: jeder Rest kommt möglichst in mindestens einem Gericht vor, der Rest nach Rang */
   function useUpPick(st, ctx, n) {
     const all = useUp(st, ctx), pick = [];
-    (ctx.athome || []).forEach(l => {
+    /* Was bald weg muss, bekommt zuerst ein Gericht */
+    (ctx.athome || []).slice().sort((a, b) => urgency(st, b, ctx.today) - urgency(st, a, ctx.today)).forEach(l => {
       if (pick.length >= n || pick.some(x => x.used.some(u => u.rest === l))) return;
       const best = all.find(x => pick.indexOf(x) < 0 && x.used.some(u => u.rest === l));
       if (best) pick.push(best);
     });
     all.forEach(x => { if (pick.length < n && pick.indexOf(x) < 0) pick.push(x); });
-    return pick.sort((a, b) => b.used.length - a.used.length || b.rank - a.rank);
+    return pick.sort((a, b) => b.usedW - a.usedW || b.used.length - a.used.length || b.rank - a.rank);
   }
 
   /* ---- Wochenplan ---- */
@@ -315,8 +328,11 @@ const KK = (() => {
         if (!weekday && r.minutes >= 40) s += 0.08;   /* am Wochenende darf es aufwendiger sein */
         if (leftovers.size) {
           const key = r.ing.filter(i => BASICS.indexOf(i.id) < 0);
-          const have = key.filter(i => leftovers.has(i.id)).length;
-          if (have) s += (k <= 2 ? 0.7 : 0.35) * Math.min(1, have / 2);
+          const hits = key.filter(i => leftovers.has(i.id));
+          if (hits.length) s += (k <= 2 ? 0.7 : 0.35) * Math.min(1, hits.length / 2);
+          /* Muss es bald weg, gehört das Gericht vor dieses Datum */
+          const off = daysBetween(today, date);
+          hits.forEach(i => { const n = daysLeft(st, i.id, today); if (n !== null && n <= 5 && off <= Math.max(0, n)) s += 0.5; });
         }
         return { r, s };
       }).sort((a, b) => b.s - a.s).slice(0, 6);
@@ -481,6 +497,6 @@ const KK = (() => {
     return { likes: rows.filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 10), dislikes: rows.filter(x => x.v < 0).sort((a, b) => a.v - b.v).slice(0, 8) };
   }
 
-  return { defaults, all, byId, ing, features, proteinOf, excluded, AVOID, avoidHit, useUp, useUpPick, learn, applyPriors, taste, matchPercent, score, suggest, candidates,
+  return { defaults, all, byId, ing, features, proteinOf, excluded, AVOID, avoidHit, useUp, useUpPick, daysLeft, urgency, soonList, learn, applyPriors, taste, matchPercent, score, suggest, candidates,
     genPlan, batchable, perishable, freshDays, mainGroups, shoppingList, guessCat, fmtAmount, fmtNum, profile, isoDay, daysBetween, lastCooked, cap, MEALS, TAG_LABEL, PROTEINS };
 })();

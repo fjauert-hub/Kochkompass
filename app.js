@@ -25,6 +25,8 @@ S.thumbs = S.thumbs || [];
 S.customIng = S.customIng || {}; S.over = S.over || {}; S.hidden = S.hidden || []; S.tomb = S.tomb || {}; S.mod = S.mod || {};
 Object.keys(S.customIng).forEach(k => { ING[k] = S.customIng[k]; });
 function save() {
+  /* Datum „bald verbrauchen“ nur für Reste, die noch da sind */
+  if (S.useBy) Object.keys(S.useBy).forEach(k => { if (S.athome.indexOf(k) < 0) delete S.useBy[k]; });
   try { if (typeof Sync !== 'undefined') Sync.onSave(); } catch (e) { /* Sync optional */ }
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* voll/privat */ }
 }
@@ -134,6 +136,23 @@ function sugCard(x) {
 }
 
 /* Karte im Modus „Reste verwerten“: wie viele Reste, was verwertet wird, was noch fehlt */
+/* ---------- Bald verbrauchen ---------- */
+const soonWord = n => n < 0 ? 'überfällig' : n === 0 ? 'heute' : n === 1 ? 'morgen' : n === 2 ? 'übermorgen' : 'in ' + n + ' Tagen';
+const soonCls = n => n <= 1 ? 'hot' : n <= 3 ? 'warm' : '';
+const soonDate = d => new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+function openUseBy(id) {
+  const name = KK.ing(id).name.replace(/ \(.*\)/, ''), cur = S.useBy && S.useBy[id];
+  const opt = (v, label) => '<button class="chip' + (cur && v !== 'none' && KK.daysLeft(S, id) === v ? ' on' : '') + '" data-act="usebyset" data-k="' + esc(id) + '" data-v="' + v + '">' + label + '</button>';
+  setOrOpen(CLOSE + '<div class="stitle">' + esc(name) + '</div><p class="meta" style="margin:6px 0 14px;line-height:1.4">Bis wann sollte es verbraucht sein? Was bald weg muss, schlage ich bei Resten und im Wochenplan zuerst vor.</p>' +
+    '<div class="chips">' + opt(0, 'Heute') + opt(1, 'Morgen') + opt(2, 'Übermorgen') + opt(3, 'In 3 Tagen') + opt(5, 'In 5 Tagen') + opt(7, 'In 1 Woche') + opt(14, 'In 2 Wochen') + '</div>' +
+    '<label class="field-label" for="useByDate" style="margin-top:18px">Oder Datum wählen</label><input id="useByDate" type="date" data-k="' + esc(id) + '" value="' + esc(cur || '') + '" min="' + KK.isoDay(Date.now()) + '">' +
+    (cur ? '<button class="btn" data-act="usebyset" data-k="' + esc(id) + '" data-v="none">' + ic('xmark') + 'Kein Datum</button>' : ''));
+}
+document.addEventListener('change', e => {
+  if (e.target.id !== 'useByDate' || !e.target.value) return;
+  S.useBy = S.useBy || {}; S.useBy[e.target.dataset.k] = e.target.value; save(); closeSheet(); render();
+});
+
 function restCard(x) {
   const r = x.r, nm = id => KK.ing(id).name.replace(/ \(.*\)/, '');
   return '<div class="card sug" data-id="' + r.id + '"><div class="hero" style="background:' + heroBg(r.cuisine) + '" data-act="open" data-id="' + r.id + '">' +
@@ -160,7 +179,7 @@ function renderToday() {
   const t = today();
   const planned = S.plan.find(p => p.date === t && !p.done && p.rid);
   const todayInfo = dayInfo(t);
-  let h = '';
+  let h = syncWarn();
   if (todayInfo.type === 'left' && !todayInfo.r) {
     h += '<div class="banner calm"><div class="eyebrow">' + ic('undo') + 'Heute Resteessen</div><div class="meta" style="margin-top:4px">Laut Plan wird heute der Kühlschrank geleert. Unten gibt es trotzdem Ideen.</div></div>';
   } else if (todayInfo.type === 'left') {
@@ -173,6 +192,12 @@ function renderToday() {
     h += '<div class="banner"><div class="eyebrow">' + ic('calendar') + 'Heute geplant</div><div class="row" style="margin-top:6px"><div class="grow"><b>' + r.emoji + ' ' + esc(r.name) +
       '</b></div><button data-act="cook" data-id="' + r.id + '">' + ic('chef') + 'Kochen</button></div></div>';
   }
+  const soon = KK.soonList(S, t);
+  if (soon.length && !UI.useup) {
+    h += '<div class="card soonbar"><div class="row"><span class="soon-ic">' + ic('clock') + '</span><div class="grow"><b>Bald verbrauchen</b><div class="meta">' +
+      esc(soon.map(id => KK.ing(id).name.replace(/ \(.*\)/, '') + ' (' + soonWord(KK.daysLeft(S, id, t)) + ')').join(', ')) + '</div></div>' +
+      '<button class="btn small primary" data-act="restmode">Rezepte dafür</button></div></div>';
+  }
   h += '<div class="seg" style="margin:4px 0 10px"><button data-act="meal" data-v="dinner" class="' + (UI.meal === 'dinner' ? 'on' : '') + '">Mittag / Abend</button>' +
     '<button data-act="meal" data-v="breakfast" class="' + (UI.meal === 'breakfast' ? 'on' : '') + '">Frühstück</button>' +
     '<button data-act="meal" data-v="dessert" class="' + (UI.meal === 'dessert' ? 'on' : '') + '">Nachtisch</button></div>';
@@ -184,8 +209,9 @@ function renderToday() {
     const nm = id => KK.ing(id).name.replace(/ \(.*\)/, '');
     const res = KK.useUpPick(S, ctxToday(), UI.useN), more = KK.useUp(S, ctxToday()).length > res.length;
     const unused = S.athome.filter(id => !res.some(x => x.used.some(u => u.rest === id)));
-    h += '<div class="card restbar"><div class="row"><div class="grow"><b>Deine Reste</b><div class="meta">Sortiert nach: möglichst viele Reste, möglichst wenig einkaufen</div></div><button class="btn small" data-act="athome">' + ic('pencil') + 'Ändern</button></div>' +
-      '<div class="chips">' + S.athome.map(id => '<span class="chip on static">' + esc(nm(id)) + '</span>').join('') + '</div></div>';
+    h += '<div class="card restbar"><div class="row"><div class="grow"><b>Deine Reste</b><div class="meta">Sortiert nach: was bald weg muss, möglichst viele Reste, wenig einkaufen</div></div><button class="btn small" data-act="athome">' + ic('pencil') + 'Ändern</button></div>' +
+      '<div class="chips">' + S.athome.slice().sort((a, b) => KK.urgency(S, b) - KK.urgency(S, a)).map(id => { const n = KK.daysLeft(S, id);
+        return '<span class="chip on static' + (n !== null && n <= 2 ? ' urgent' : '') + '">' + esc(nm(id)) + (n !== null && n <= 4 ? ' · ' + soonWord(n) : '') + '</span>'; }).join('') + '</div></div>';
     UI.shown = res.map(x => x.r.id);
     if (!res.length) h += '<div class="empty">Kein Gericht passt zu diesen Resten.<br><small>' + (avoidLabel() ? 'Vielleicht liegt es an „' + esc(avoidLabel()) + '“. ' : '') + 'Mit weniger oder anderen Resten klappt es eher.</small></div>';
     else h += '<div class="sugs">' + res.map(restCard).join('') + '</div>';
@@ -521,8 +547,12 @@ function renderPantry() {
         '<button class="btn small" data-act="needundo" data-id="' + id + '">Doch da</button></div>'; }).join('') + '</div>';
   }
   const planned = S.plan.filter(p => !p.done && p.rid && rec(p.rid)).map(p => rec(p.rid));
-  h += '<h2>Angebrochenes & Reste</h2><div class="list">' + (S.athome.length ? S.athome.map(id => { const r = planned.find(x => x.ing.some(i => i.id === id));
-    return '<div class="item" data-swipe="restdel" data-k="' + esc(id) + '"><div class="grow"><div class="t">' + esc(nm(id)) + '</div><div class="meta">' + (r ? 'Wird verbraucht: ' + esc(r.name) : 'Plane ich bevorzugt ein') + '</div></div>' +
+  const restSorted = S.athome.slice().sort((a, b) => { const x = KK.daysLeft(S, a), y = KK.daysLeft(S, b); return (x === null ? 999 : x) - (y === null ? 999 : y); });
+  h += '<h2>Angebrochenes & Reste<small class="h2note">Datum antippen: bald verbrauchen</small></h2><div class="list">' + (S.athome.length ? restSorted.map(id => { const r = planned.find(x => x.ing.some(i => i.id === id));
+    const n = KK.daysLeft(S, id);
+    return '<div class="item" data-swipe="restdel" data-k="' + esc(id) + '"><div class="grow"><div class="t">' + esc(nm(id)) + '</div><div class="meta">' +
+      (n !== null ? '<span class="soon ' + soonCls(n) + '">' + ic('clock') + 'Verbrauchen: ' + soonWord(n) + ' (' + soonDate(S.useBy[id]) + ')</span><br>' : '') + (r ? 'Wird verbraucht: ' + esc(r.name) : 'Plane ich bevorzugt ein') + '</div></div>' +
+      '<button class="ibtn' + (n !== null ? ' ' + soonCls(n) : ' neutral') + '" data-act="useby" data-k="' + esc(id) + '" aria-label="Bald verbrauchen">' + ic('clock') + '</button>' +
       '<button class="btn small" data-act="restdel" data-k="' + esc(id) + '">Aufgebraucht</button></div>'; }).join('')
     : '<div class="item muted">Nichts Angebrochenes eingetragen.</div>') +
     '<div class="item menu-item" data-act="athome"><span class="mi">' + ic('plus') + '</span><div class="grow t" style="color:var(--tint)">Angebrochenes hinzufügen</div></div></div>';
@@ -923,7 +953,7 @@ function renderMe() {
   const nav = keys => '<div class="list me-nav">' + keys.map(k => { const pg = ME_PAGES[k];
     return '<div class="item" data-act="mepage" data-v="' + k + '"><span class="me-tile" style="--c:' + pg[2] + '">' + ic(pg[1]) + '</span><div class="grow t">' + esc(pg[0]) + '</div><span class="me-val">' + esc(meValue(k)) + '</span><span class="chev">' + ic('chevRight') + '</span></div>'; }).join('') + '</div>';
   h += '<h2>Einstellungen</h2>' + nav(['food', 'cook', 'shop', 'pantry']) + nav(['history', 'sync']);
-  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v30 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
+  h += '<div class="muted" style="font-size:12px;text-align:center;margin:18px 0 6px">Kochkompass v31 · ' + RECIPES.length + ' Rezepte (' + RECIPES.filter(r => r.meal === 'dessert').length + ' Nachtisch)</div>';
   $('#main').innerHTML = h;
 }
 
@@ -1074,13 +1104,20 @@ function openBackup(sha) {
       '<button class="btn" data-act="syncbackups">Zurück zur Liste</button>';
   }).catch(err => { const el = $('#bkOne'); if (el) el.innerHTML = '<div class="empty">' + esc((err && err.message) || 'Fehler') + '</div>'; });
 }
+/* Warnhinweis, wenn die Daten nicht (mehr) im Repo gesichert werden */
+function syncWarn() {
+  if (!Sync.enabled()) return '<button class="card warnbar" data-act="syncsetup">' + ic('warn') + '<span class="grow">Daten nicht gesichert<small>Nur auf diesem Gerät gespeichert. Tippen, um den Sync einzurichten.</small></span>' + ic('chevRight') + '</button>';
+  if (Sync.state.error && Date.now() - Sync.state.last > 2 * 864e5) return '<button class="card warnbar" data-act="syncsetup">' + ic('warn') + '<span class="grow">' + (Sync.state.last ? 'Seit ' + Math.max(2, Math.floor((Date.now() - Sync.state.last) / 864e5)) + ' Tagen nicht gesichert' : 'Noch nie gesichert') + '<small>' + esc(Sync.state.error) + '. Tippen für Details.</small></span>' + ic('chevRight') + '</button>';
+  return '';
+}
 function syncUi() {
   const b = $('#syncBtn');
   if (b) {
-    b.hidden = !Sync.enabled();
-    b.innerHTML = ic(Sync.state.error && !Sync.state.busy ? 'warn' : 'sync');
-    b.classList.toggle('err', !!Sync.state.error && !Sync.state.busy);
-    b.title = Sync.state.error ? 'Sync-Fehler: ' + Sync.state.error : 'Synchronisieren (zuletzt ' + ago(Sync.state.last) + ')';
+    const on = Sync.enabled();
+    b.hidden = false; b.dataset.act = on ? 'syncnow' : 'syncsetup';
+    b.innerHTML = ic(!on || (Sync.state.error && !Sync.state.busy) ? 'warn' : 'sync');
+    b.classList.toggle('err', !on || (!!Sync.state.error && !Sync.state.busy));
+    b.title = !on ? 'Nicht gesichert – Sync einrichten' : Sync.state.error ? 'Sync-Fehler: ' + Sync.state.error : 'Synchronisieren (zuletzt ' + ago(Sync.state.last) + ')';
     b.classList.toggle('spin', !!Sync.state.busy);
   }
   const st = $('#syStatus');
@@ -1134,6 +1171,12 @@ document.addEventListener('click', e => {
     case 'reseed': UI.seen = UI.seen.concat(UI.shown).slice(-60); UI.seed++; render(); break;
     case 'sidesearch': closeSheetQuiet(); if (cook) closeCook(); UI.tab = 'recipes'; render(); setTimeout(() => { const q = $('#recQ'); if (q) { q.focus(); q.select(); } }, 30); break;
     case 'sideathome': closeSheetQuiet(); UI.tab = 'today'; render(); document.querySelector('[data-act=athome]') ? document.querySelector('[data-act=athome]').click() : openPicker('Was hast du noch da?', S.athome, sel => { S.athome = sel; if (sel.length) UI.useup = true; UI.useN = 6; save(); render(); }); break;
+    case 'useby': openUseBy(el.dataset.k); break;
+    case 'usebyset': {
+      const k = el.dataset.k; S.useBy = S.useBy || {};
+      if (el.dataset.v === 'none') delete S.useBy[k]; else S.useBy[k] = KK.isoDay(Date.now() + (+el.dataset.v) * 864e5);
+      save(); closeSheet(); render(); break;
+    }
     case 'athome': openPicker('Was hast du noch da?', S.athome, sel => { S.athome = sel; if (sel.length && UI.tab === 'today') UI.useup = true; UI.useN = 6; save(); render(); }); break;
     case 'restmode':
       if (!S.athome.length) { openPicker('Was hast du noch da?', S.athome, sel => { S.athome = sel; UI.useup = !!sel.length; UI.useN = 6; save(); render(); }); break; }
@@ -1329,6 +1372,7 @@ document.addEventListener('click', e => {
       break;
     }
     case 'syncnow': Sync.now(true); break;
+    case 'syncsetup': openMePage('sync'); break;
     case 'synctaste': Sync.setCfg(Object.assign(Sync.cfg(), { taste: el.checked })); Sync.now(false); break;
     case 'syncoff': if (confirm('Verbindung trennen? Die Daten auf diesem Gerät bleiben erhalten.')) { Sync.setCfg(Object.assign(Sync.cfg(), { repo: '', token: '', linked: '' })); syncUi(); render(); } break;
     case 'syncbackups': openBackups(); break;
@@ -1373,3 +1417,21 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Sy
 window.addEventListener('online', () => { if (Sync.enabled()) Sync.now(false); });
 setInterval(syncUi, 30000);
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* Neue Version: Sobald der Service Worker eine neue Fassung übernommen hat, einen Hinweis zeigen.
+   Beim Zurückkehren in die App und alle 30 Minuten wird nach Updates geschaut. */
+(function () {
+  if (!('serviceWorker' in navigator) || location.protocol.indexOf('http') !== 0) return;
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had || document.getElementById('updBar')) return;
+    const b = document.createElement('button');
+    b.id = 'updBar'; b.className = 'glass'; b.setAttribute('role', 'status');
+    b.innerHTML = Icons.svg('sync') + '<span>Neue Version verfügbar</span><b>Neu laden</b>';
+    b.addEventListener('click', () => location.reload());
+    document.body.appendChild(b);
+  });
+  const check = () => navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => { /* offline */ });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  setInterval(check, 30 * 60 * 1000);
+})();

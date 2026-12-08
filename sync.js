@@ -5,10 +5,11 @@
    Plan/Vorrat usw. als Ganzes nach „zuletzt geändert gewinnt“. */
 const Sync = (() => {
   const CFG_KEY = 'kk.sync';
-  const LWW = ['plan', 'shop', 'pantry', 'athome', 'hidden'];
+  const LWW = ['plan', 'shop', 'pantry', 'athome', 'useBy', 'hidden'];
   const TASTE = ['prefs', 'favs', 'snooze'];
   const clone = x => JSON.parse(JSON.stringify(x));
   const state = { busy: false, last: 0, error: '', dirty: false };
+  try { state.last = +localStorage.getItem('kk.synced') || 0; } catch (e) { /* privat */ }
   let lastJson = {};
   let timer = null;
 
@@ -193,7 +194,7 @@ const Sync = (() => {
   }
 
   function localState() {
-    return { plan: S.plan, shop: S.shop, pantry: S.pantry, athome: S.athome, hidden: S.hidden, prefs: S.prefs, favs: S.favs, snooze: S.snooze,
+    return { plan: S.plan, shop: S.shop, pantry: S.pantry, athome: S.athome, useBy: S.useBy, hidden: S.hidden, prefs: S.prefs, favs: S.favs, snooze: S.snooze,
       custom: S.custom, over: S.over, customIng: S.customIng, history: S.history, thumbs: S.thumbs, mod: S.mod, tomb: S.tomb };
   }
   function applyMerged(M) {
@@ -263,6 +264,7 @@ const Sync = (() => {
     try {
       const r = await run(0);
       state.last = Date.now();
+      try { localStorage.setItem('kk.synced', String(state.last)); } catch (e) { /* privat */ }
       if (r.changedLocal && typeof afterSync === 'function') afterSync();
       if (state.adopted && typeof toast === 'function') toast('Daten aus dem Repo übernommen');
       else if (manual && typeof toast === 'function') toast(r.changedLocal ? 'Neue Daten geladen' : (r.pushed ? 'Gespeichert' : 'Alles aktuell'));
